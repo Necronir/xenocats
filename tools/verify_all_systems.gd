@@ -3487,6 +3487,218 @@ func _ready() -> void:
 
 	print("[30] Issue #62: Combat VFX, idle animations, contact shadows & Hitstop verified OK")
 
+	# 31. Verify Issue #63: Fusion Docking Choreography, Part-Targeting Reticle, Active Turn Ground Ring & Final Boss Phase Visuals
+	print("\n--- [31] VERIFYING ISSUE #63: FUSION DOCKING, PART RETICLE, GROUND RING & BOSS PHASES ---")
+	CombatVFX.clear_cache()
+
+	var ground_ring_63: ImageTexture = CombatVFX.get_ground_ring_texture()
+	var bracket_63: ImageTexture = CombatVFX.get_reticle_bracket_texture()
+	var shield_tex_63: ImageTexture = CombatVFX.get_boss_shield_texture()
+	assert(ground_ring_63 != null and ground_ring_63.get_width() == 56 and ground_ring_63.get_height() == 20, "Ground ring texture must be 56x20")
+	assert(bracket_63 != null and bracket_63.get_width() == 12 and bracket_63.get_height() == 12, "Reticle bracket texture must be 12x12")
+	assert(shield_tex_63 != null and shield_tex_63.get_width() == 88 and shield_tex_63.get_height() == 88, "Boss shield texture must be 88x88")
+
+	var test_vfx_host_63: Node2D = Node2D.new()
+	add_child(test_vfx_host_63)
+	var f_burst_63: Node2D = CombatVFX.spawn_fusion_docking_burst(test_vfx_host_63, Vector2(112, 148), 3, [Color.CYAN, Color.RED, Color.YELLOW, Color.GREEN])
+	assert(f_burst_63 != null and f_burst_63.name == "FusionDockingBurst" and f_burst_63.process_mode == Node.PROCESS_MODE_PAUSABLE, "FusionDockingBurst must be pause-safe")
+	assert(f_burst_63.find_child("HarmonyBeamGlow", true, false) != null and f_burst_63.find_child("HarmonyBeamCore", true, false) != null, "FusionDockingBurst must spawn vertical harmony beam")
+	var sh_vfx_63: Node2D = CombatVFX.spawn_boss_shield_shatter(test_vfx_host_63, Vector2(455, 132), Color.CYAN, Color.RED, 18)
+	assert(sh_vfx_63 != null and sh_vfx_63.name == "BossShieldShatterVFX" and sh_vfx_63.process_mode == Node.PROCESS_MODE_PAUSABLE, "BossShieldShatterVFX must be pause-safe")
+	assert(sh_vfx_63.find_child("ShieldShard_0", true, false) != null, "BossShieldShatterVFX must spawn crystalline shards")
+	var ri_vfx_63: Node2D = CombatVFX.spawn_radio_interference_wave(test_vfx_host_63, Vector2(455, 132), Color.CYAN, Color(1.0, 0.24, 0.52), 3, 6)
+	assert(ri_vfx_63 != null and ri_vfx_63.name == "RadioInterferenceWaveVFX" and ri_vfx_63.process_mode == Node.PROCESS_MODE_PAUSABLE, "RadioInterferenceWaveVFX must be pause-safe")
+	assert(ri_vfx_63.find_child("GlitchScanBar_0", true, false) != null and ri_vfx_63.find_child("StaticWaveform_0", true, false) != null, "RadioInterferenceWaveVFX must spawn waveforms and scanline bars")
+	test_vfx_host_63.queue_free()
+	await get_tree().process_frame
+
+	# 31.1 Fusion Docking Choreography (Tier 1 / 2 / 3) & Active Turn Ground Ring & Part-Targeting Reticle
+	SaveManager.start_new_run(636363)
+	for req_cat_63: String in ["HOUND", "MULE", "COCK"]:
+		if not SaveManager.has_party_member(req_cat_63):
+			SaveManager.recruit_cat(req_cat_63)
+	if SaveManager.story_progression != null:
+		for ft_63: int in [1, 2, 3]:
+			SaveManager.story_progression.unlock_fusion_tier(ft_63)
+
+	var combat_packed_63: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var arena_63: CombatArena = combat_packed_63.instantiate() as CombatArena
+	arena_63.mid_battle_dialogue_enabled = false
+	arena_63.setup_battle({"node_id": 630, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "YELLOW"})
+	add_child(arena_63)
+	await get_tree().process_frame
+
+	# Active turn ground ring checks
+	assert(arena_63._active_turn_ring != null and arena_63._active_turn_ring.is_inside_tree(), "CombatArena must build ActiveTurnGroundRing")
+	assert(arena_63._active_turn_ring.visible, "ActiveTurnGroundRing must be visible on player turn")
+	var expected_ring_pos: Vector2 = (arena_63._cat_rigs[arena_63._active_cat_index]["base_pos"] as Vector2) + Vector2(0.0, 23.0)
+	assert(arena_63._active_turn_ring.position.is_equal_approx(expected_ring_pos), "ActiveTurnGroundRing must sit beneath active cat feet")
+	var ring_scale_a: float = arena_63._active_turn_ring.scale.x
+	arena_63._process(0.18)
+	var ring_scale_b: float = arena_63._active_turn_ring.scale.x
+	assert(not is_equal_approx(ring_scale_a, ring_scale_b), "ActiveTurnGroundRing must pulse during _process")
+
+	# Part-targeting reticle & shader outline precision on boss_press
+	assert(arena_63._target_reticle != null and not arena_63._target_reticle.visible, "TargetReticle must start hidden")
+	var press_rig_63: Dictionary = arena_63._enemy_rigs[0]
+	var press_body_63: Sprite2D = press_rig_63["body_spr"] as Sprite2D
+	var press_arms_63: Sprite2D = press_rig_63["arms_spr"] as Sprite2D
+	var press_legs_63: Sprite2D = press_rig_63["legs_spr"] as Sprite2D
+
+	arena_63._set_highlighted_target(0, int(PartData.PartSlot.BODY))
+	assert(arena_63._target_reticle.visible and arena_63._reticle_label.text == "КОРПУС", "BODY highlight must show TargetReticle with КОРПУС tag")
+	var body_ret_pos: Vector2 = arena_63._target_reticle.position
+	assert(press_body_63.material is ShaderMaterial and (press_body_63.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "BODY highlight must outline body_spr")
+	assert(press_arms_63.material == null and press_legs_63.material == null, "BODY highlight must leave arms/legs unoutlined")
+
+	arena_63._set_highlighted_target(0, int(PartData.PartSlot.ARMS))
+	assert(arena_63._target_reticle.visible and arena_63._reticle_label.text == "ОРУЖИЕ", "ARMS highlight must show TargetReticle with ОРУЖИЕ tag")
+	var arms_ret_pos: Vector2 = arena_63._target_reticle.position
+	assert(arms_ret_pos.x < body_ret_pos.x - 10.0, "ARMS reticle must center over left weapon sprite (x=" + str(arms_ret_pos.x) + " < body x=" + str(body_ret_pos.x) + ")")
+	assert(press_arms_63.material is ShaderMaterial and (press_arms_63.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "ARMS highlight must outline arms_spr")
+	assert(press_body_63.material == null and press_legs_63.material == null, "ARMS highlight must leave body/legs unoutlined")
+
+	arena_63._set_highlighted_target(0, int(PartData.PartSlot.LEGS))
+	assert(arena_63._target_reticle.visible and arena_63._reticle_label.text == "ШАССИ", "LEGS highlight must show TargetReticle with ШАССИ tag")
+	var legs_ret_pos: Vector2 = arena_63._target_reticle.position
+	assert(legs_ret_pos.y > body_ret_pos.y + 10.0, "LEGS reticle must center over lower chassis sprite (y=" + str(legs_ret_pos.y) + " > body y=" + str(body_ret_pos.y) + ")")
+	assert(press_legs_63.material is ShaderMaterial and (press_legs_63.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "LEGS highlight must outline legs_spr")
+	assert(press_body_63.material == null and press_arms_63.material == null, "LEGS highlight must leave body/arms unoutlined")
+
+	arena_63._set_aoe_target_highlight(true)
+	assert(not arena_63._target_reticle.visible and arena_63._aoe_reticles.size() == 1, "AoE highlight must spawn AoE reticles over alive enemies")
+	arena_63._clear_highlighted_target()
+	assert(not arena_63._target_reticle.visible and arena_63._aoe_reticles.is_empty(), "_clear_highlighted_target must clear single and AoE reticles")
+
+	# Fusion docking choreography across Tier 1, 2, 3 (no await hang, 0.5-0.7s completion)
+	for tier_spec_63: Dictionary in [
+		{"tier": CombatFusionController.FusionTier.ROBO_CATDOG, "tex": "res://assets/sprites/cats/bremen_pyramid_2.png"},
+		{"tier": CombatFusionController.FusionTier.ROBO_CATDOG_DONKEY, "tex": "res://assets/sprites/cats/bremen_pyramid_3.png"},
+		{"tier": CombatFusionController.FusionTier.ROBO_MEGA_PYRAMID, "tex": "res://assets/sprites/cats/bremen_pyramid.png"}
+	]:
+		var f_tier_63: CombatFusionController.FusionTier = tier_spec_63["tier"] as CombatFusionController.FusionTier
+		var f_tex_path_63: String = String(tier_spec_63["tex"])
+		SaveManager.sync_gauge = 100
+		arena_63._activate_fusion_tier(f_tier_63)
+		assert(arena_63._fusion_docking_active and arena_63._fusion_docking_converging, "Docking choreography must start immediately on _activate_fusion_tier")
+		assert(arena_63._fusion_docking_vfx != null and arena_63._fusion_docking_vfx.is_inside_tree(), "FusionDockingVFX must spawn during converge phase")
+		assert(not arena_63._pyramid_sprite.visible, "Pyramid sprite must wait hidden during converge phase before reveal")
+		await get_tree().create_timer(0.7, false).timeout
+		assert(not arena_63._fusion_docking_active and not arena_63._fusion_docking_converging, "Fusion docking choreography must complete within 0.7s")
+		assert(arena_63._pyramid_sprite.visible, "Tier pyramid sprite must be revealed after docking burst")
+		assert(arena_63._pyramid_sprite.texture != null and arena_63._pyramid_sprite.texture.resource_path == f_tex_path_63, "Pyramid texture must match tier: " + f_tex_path_63)
+		assert(arena_63._active_turn_ring.visible and is_equal_approx(arena_63._active_turn_ring.position.y, 192.0), "ActiveTurnGroundRing must shift under Pyramid during fusion turn")
+		for cr_63: Dictionary in arena_63._cat_rigs:
+			assert((cr_63["root"] as Node2D).position.is_equal_approx(cr_63["base_pos"] as Vector2), "Participating cat rigs must restore to base_pos after docking")
+		arena_63._deactivate_bremen_pyramid()
+
+	arena_63.queue_free()
+	await get_tree().process_frame
+
+	# 31.2 Final Boss 4 Color Phases Visuals (BLUE -> RED -> YELLOW -> GREEN), Shield Shatter & Immune Interference Wave
+	SaveManager.start_new_run(636364)
+	for req_cat_63b: String in ["HOUND", "MULE", "COCK"]:
+		if not SaveManager.has_party_member(req_cat_63b):
+			SaveManager.recruit_cat(req_cat_63b)
+	if SaveManager.story_progression != null:
+		for ft_63b: int in [1, 2, 3]:
+			SaveManager.story_progression.unlock_fusion_tier(ft_63b)
+
+	var censor_arena_63: CombatArena = combat_packed_63.instantiate() as CombatArena
+	censor_arena_63.mid_battle_dialogue_enabled = false
+	censor_arena_63.setup_battle({"node_id": 631, "node_type": "BOSS", "boss_id": "boss_censor", "biome_theme": "BLUE"})
+	add_child(censor_arena_63)
+	await get_tree().process_frame
+
+	var censor_en_63: EnemyInstance = censor_arena_63._enemies[0]
+	var fbc_63: FinalBossController = censor_en_63.final_boss_controller
+	assert(fbc_63 != null, "boss_censor must initialize FinalBossController")
+
+	var expected_phase_colors: Array[BossColoredSegment.AffinityColor] = [
+		BossColoredSegment.AffinityColor.BLUE,
+		BossColoredSegment.AffinityColor.RED,
+		BossColoredSegment.AffinityColor.YELLOW,
+		BossColoredSegment.AffinityColor.GREEN
+	]
+	for ph_idx_63: int in range(1, 5):
+		var ph_spec: Dictionary = fbc_63.get_phase_visual_spec(ph_idx_63)
+		assert(ph_spec["affinity_color"] == expected_phase_colors[ph_idx_63 - 1], "Phase " + str(ph_idx_63) + " affinity color mismatch")
+		assert((ph_spec["color"] as Color).is_equal_approx(BossColoredSegment.color_to_godot_color(expected_phase_colors[ph_idx_63 - 1])), "Phase " + str(ph_idx_63) + " color mismatch")
+
+	var censor_rig_63: Dictionary = censor_arena_63._enemy_rigs[0]
+	var boss_aura_63: Dictionary = censor_rig_63.get("boss_aura", {}) as Dictionary
+	assert(not boss_aura_63.is_empty(), "Final boss rig must build FinalBossPhaseAura")
+	var aura_glow_63: Sprite2D = boss_aura_63["aura_glow"] as Sprite2D
+	var shield_bubble_63: Sprite2D = boss_aura_63["shield_bubble"] as Sprite2D
+	var shield_ring_63: Sprite2D = boss_aura_63["shield_ring"] as Sprite2D
+	var orbs_63: Array = boss_aura_63["orbs"] as Array
+	assert(aura_glow_63.visible and shield_bubble_63.visible and shield_ring_63.visible, "Phase 1 aura and shield must be visible")
+	assert(orbs_63.size() == 4, "Final boss must spawn 4 resonator orbs")
+	assert(is_equal_approx(aura_glow_63.modulate.b, 1.0), "Phase 1 aura must be BLUE")
+
+	# Immune hit (HOUND vs Phase 1 BLUE) -> RadioInterferenceWaveVFX + Glitch shader
+	var hound_idx_63: int = -1
+	for pi_63: int in range(censor_arena_63._party.size()):
+		if censor_arena_63._party[pi_63].cat_id == &"HOUND":
+			hound_idx_63 = pi_63
+			break
+	assert(hound_idx_63 >= 0, "Party must contain HOUND")
+	censor_arena_63._active_cat_index = hound_idx_63
+	censor_arena_63._selected_skill = DataCatalog.get_skill("hound_saw_bite")
+	censor_arena_63._selected_enemy_index = 0
+	censor_arena_63._selected_part_slot = PartData.PartSlot.BODY
+	censor_arena_63._on_qte_completed(1.0, "ХОРОШО (x1.0)", 5)
+	assert(censor_arena_63._vfx_layer.find_child("RadioInterferenceWaveVFX", true, false) != null, "Immune hit on final boss must spawn RadioInterferenceWaveVFX")
+	var censor_body_63: Sprite2D = censor_rig_63["body_spr"] as Sprite2D
+	assert(censor_body_63.material is ShaderMaterial and (censor_body_63.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "Immune hit must apply glitch_frequency.gdshader")
+	censor_arena_63._finish_sprite_transient_fx(censor_body_63)
+
+	# Transition Phase 1 (BLUE) -> Phase 2 (RED) -> Phase 3 (YELLOW) -> Phase 4 (GREEN) -> Finisher Ready
+	SaveManager.sync_gauge = 100
+	censor_arena_63._activate_fusion_tier(CombatFusionController.FusionTier.ROBO_MEGA_PYRAMID)
+	censor_arena_63.complete_fusion_docking_immediately(false)
+	censor_arena_63._active_cat_index = 0
+	censor_arena_63._selected_skill = DataCatalog.get_skill("pyramid_cascade_overload")
+	censor_arena_63._selected_enemy_index = 0
+	censor_arena_63._selected_part_slot = PartData.PartSlot.BODY
+
+	fbc_63.get_current_segment().current_hp = 5
+	censor_arena_63._on_qte_completed(1.2, "ОТЛИЧНО (x1.2)", 8)
+	assert(fbc_63.current_phase == FinalBossController.Phase.PHASE_2_RED, "Boss must transition from Phase 1 BLUE to Phase 2 RED")
+	assert(censor_arena_63._vfx_layer.find_child("BossShieldShatterVFX", true, false) != null, "Phase transition must spawn BossShieldShatterVFX")
+	assert(is_equal_approx(aura_glow_63.modulate.r, 1.0) and aura_glow_63.modulate.g < 0.5, "Phase 2 aura must turn RED")
+	censor_arena_63._end_hitstop()
+
+	fbc_63.get_current_segment().current_hp = 5
+	fbc_63.get_current_segment().shield = 0
+	censor_arena_63._fusion_just_activated = true
+	censor_arena_63._on_qte_completed(1.2, "ОТЛИЧНО (x1.2)", 8)
+	assert(fbc_63.current_phase == FinalBossController.Phase.PHASE_3_YELLOW, "Boss must transition from Phase 2 RED to Phase 3 YELLOW")
+	assert(aura_glow_63.modulate.r > 0.9 and aura_glow_63.modulate.g > 0.8 and aura_glow_63.modulate.b < 0.4, "Phase 3 aura must turn YELLOW")
+	censor_arena_63._end_hitstop()
+
+	fbc_63.get_current_segment().current_hp = 5
+	fbc_63.get_current_segment().shield = 0
+	censor_arena_63._fusion_just_activated = true
+	censor_arena_63._on_qte_completed(1.2, "ОТЛИЧНО (x1.2)", 8)
+	assert(fbc_63.current_phase == FinalBossController.Phase.PHASE_4_GREEN, "Boss must transition from Phase 3 YELLOW to Phase 4 GREEN")
+	assert(aura_glow_63.modulate.g > 0.9 and aura_glow_63.modulate.r < 0.5, "Phase 4 aura must turn GREEN")
+	censor_arena_63._end_hitstop()
+
+	# Break Phase 4 -> Finisher ready shatters green shield & hides ShieldBubble
+	fbc_63.get_current_segment().current_hp = 5
+	fbc_63.get_current_segment().shield = 0
+	censor_arena_63._fusion_just_activated = true
+	censor_arena_63._on_qte_completed(1.2, "ОТЛИЧНО (x1.2)", 8)
+	assert(fbc_63.is_finisher_ready, "Breaking Phase 4 must trigger Ensemble Finisher")
+	assert(not shield_bubble_63.visible and not shield_ring_63.visible, "Breaking Phase 4 must shatter and hide final boss shield")
+	censor_arena_63._end_hitstop()
+
+	censor_arena_63.queue_free()
+	await get_tree().process_frame
+
+	print("[31] Issue #63: Fusion docking choreography, part reticle, ground ring & final boss phases verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
