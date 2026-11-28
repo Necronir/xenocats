@@ -3305,6 +3305,188 @@ func _ready() -> void:
 
 	print("[29] Issue #61: 2D shaders, CRT overlay & additive glow verified OK")
 
+	# 30. Verify Issue #62: Combat VFX Library, Idle Rig Animations, Contact Shadows & Hitstop
+	print("\n--- [30] VERIFYING ISSUE #62: COMBAT VFX, IDLE ANIMATIONS, CONTACT SHADOWS & HITSTOP ---")
+	CombatVFX.clear_cache()
+
+	var vfx_tex_specs_62: Array[Dictionary] = [
+		{"tex": CombatVFX.get_contact_shadow_texture(), "w": 48, "h": 16},
+		{"tex": CombatVFX.get_ring_texture(), "w": 32, "h": 32},
+		{"tex": CombatVFX.get_note_texture(0), "w": 12, "h": 12},
+		{"tex": CombatVFX.get_note_texture(1), "w": 12, "h": 12},
+		{"tex": CombatVFX.get_saw_texture(), "w": 20, "h": 20},
+		{"tex": CombatVFX.get_grenade_texture(), "w": 12, "h": 12},
+		{"tex": CombatVFX.get_acid_drop_texture(), "w": 10, "h": 10},
+		{"tex": CombatVFX.get_debris_texture(), "w": 6, "h": 6}
+	]
+	for tspec_62: Dictionary in vfx_tex_specs_62:
+		var t62: ImageTexture = tspec_62["tex"] as ImageTexture
+		assert(t62 != null, "CombatVFX procedural texture must not be null")
+		assert(
+			t62.get_width() == int(tspec_62["w"]) and t62.get_height() == int(tspec_62["h"]),
+			"CombatVFX texture dimensions mismatch"
+		)
+
+	var expected_profiles_62: Dictionary = {
+		&"felix_laser_claws": &"laser_claws",
+		&"felix_battery_grenade": &"battery_grenade",
+		&"cock_sonic_wave": &"sonic_wave",
+		&"cock_dawn_howl": &"dawn_howl",
+		&"pyramid_acoustic_storm": &"acoustic_storm",
+		&"titan_rail_shot": &"rail_shot",
+		&"scrap_flamer": &"flamer",
+		&"hound_saw_bite": &"saw_bite",
+		&"mule_bucket_bash": &"bucket_bash",
+		&"enemy_laser_barrage": &"enemy_laser",
+		&"enemy_acid_spray": &"enemy_acid",
+		&"enemy_heavy_press": &"enemy_press",
+		&"enemy_saw_slash": &"enemy_saw",
+		&"enemy_satellite_strike": &"enemy_satellite"
+	}
+	for sk_id_62: StringName in expected_profiles_62.keys():
+		assert(
+			CombatVFX.get_vfx_profile(sk_id_62) == (expected_profiles_62[sk_id_62] as StringName),
+			"CombatVFX profile mismatch for " + String(sk_id_62)
+		)
+
+	SaveManager.start_new_run(626262)
+	for req_cat_62: String in ["HOUND", "MULE", "COCK"]:
+		if not SaveManager.has_party_member(req_cat_62):
+			SaveManager.recruit_cat(req_cat_62)
+	assert(SaveManager.party.size() == 4, "Issue #62 test requires all 4 cats in party")
+
+	var combat_packed_62: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var arena_62: CombatArena = combat_packed_62.instantiate() as CombatArena
+	arena_62.mid_battle_dialogue_enabled = false
+	arena_62.setup_battle({"node_id": 620, "node_type": "BOSS", "boss_id": "boss_satellite", "biome_theme": "BLUE"})
+	add_child(arena_62)
+	await get_tree().process_frame
+
+	assert(arena_62._vfx_layer != null and arena_62._vfx_layer.process_mode == Node.PROCESS_MODE_PAUSABLE, "CombatArena must create pause-safe VFXLayer")
+	assert(arena_62._pyramid_shadow != null and arena_62._pyramid_shadow.texture == CombatVFX.get_contact_shadow_texture(), "Pyramid sprite must have ContactShadow")
+
+	var mule_idx_62: int = -1
+	var cock_idx_62: int = -1
+	for c_idx_62: int in range(arena_62._party.size()):
+		var crig_62: Dictionary = arena_62._cat_rigs[c_idx_62]
+		var sh_62: Sprite2D = crig_62.get("shadow_spr", null) as Sprite2D
+		assert(sh_62 != null and sh_62.name == "ContactShadow", "Cat rig must have ContactShadow Sprite2D")
+		assert(sh_62.texture == CombatVFX.get_contact_shadow_texture(), "Cat ContactShadow must use procedural shadow texture")
+		if arena_62._party[c_idx_62].cat_id == &"MULE":
+			mule_idx_62 = c_idx_62
+		elif arena_62._party[c_idx_62].cat_id == &"COCK":
+			cock_idx_62 = c_idx_62
+	assert(mule_idx_62 >= 0 and cock_idx_62 >= 0, "Party must include MULE and COCK")
+	assert((arena_62._cat_rigs[cock_idx_62]["idle_style"] as StringName) == &"hover", "C.O.C.K. must use hover idle_style")
+	assert((arena_62._cat_rigs[mule_idx_62]["idle_style"] as StringName) == &"treads", "M.U.L.E. must use treads idle_style")
+
+	var boss_rig_62: Dictionary = arena_62._enemy_rigs[0]
+	var boss_sh_62: Sprite2D = boss_rig_62.get("shadow_spr", null) as Sprite2D
+	assert(boss_sh_62 != null and boss_sh_62.name == "ContactShadow", "Enemy/Boss rig must have ContactShadow Sprite2D")
+	assert((boss_rig_62["idle_style"] as StringName) == &"boss_levitate", "boss_satellite must use boss_levitate idle_style")
+
+	# Verify idle animations advance and modulate transforms + shadow scales
+	var pre_idle_t: float = arena_62._idle_time
+	var cock_body_62: Sprite2D = arena_62._cat_rigs[cock_idx_62]["body_spr"] as Sprite2D
+	var cock_shadow_62: Sprite2D = arena_62._cat_rigs[cock_idx_62]["shadow_spr"] as Sprite2D
+	var mule_legs_spr_62: Sprite2D = arena_62._cat_rigs[mule_idx_62]["legs_spr"] as Sprite2D
+	var boss_body_62: Sprite2D = boss_rig_62["body_spr"] as Sprite2D
+	var felix_arms_j_62: Marker2D = arena_62._cat_rigs[0]["arms_joint"] as Marker2D
+
+	var cock_y_samples: Array[float] = []
+	var cock_sh_samples: Array[float] = []
+	var boss_y_samples: Array[float] = []
+	var mule_tread_samples: Array[float] = []
+	var felix_arm_rot_samples: Array[float] = []
+	for step_62: int in range(6):
+		arena_62._process(0.11)
+		cock_y_samples.append(cock_body_62.position.y)
+		cock_sh_samples.append(cock_shadow_62.scale.x)
+		boss_y_samples.append(boss_body_62.position.y)
+		mule_tread_samples.append(mule_legs_spr_62.position.x)
+		felix_arm_rot_samples.append(felix_arms_j_62.rotation)
+	assert(arena_62._idle_time > pre_idle_t + 0.5, "Idle time must advance during _process")
+	assert(not is_equal_approx(cock_y_samples[0], cock_y_samples[3]), "C.O.C.K. hover must animate BodySprite Y")
+	assert(not is_equal_approx(cock_sh_samples[0], cock_sh_samples[3]), "C.O.C.K. hover must dynamically scale ContactShadow")
+	assert(not is_equal_approx(boss_y_samples[0], boss_y_samples[3]), "Boss levitate must animate BodySprite Y")
+	assert(not is_equal_approx(mule_tread_samples[0], mule_tread_samples[1]), "M.U.L.E. treads must vibrate")
+	assert(not is_equal_approx(felix_arm_rot_samples[0], felix_arm_rot_samples[3]), "ArmsJoint must sway in idle")
+
+	# Verify Pause safety of idle animations & VFX
+	var paused_t_62: float = arena_62._idle_time
+	get_tree().paused = true
+	for _pf: int in range(3):
+		await get_tree().process_frame
+	assert(not arena_62.can_process() and is_equal_approx(arena_62._idle_time, paused_t_62), "CombatArena idle animations must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+	assert(arena_62.can_process() and arena_62._idle_time > paused_t_62, "CombatArena idle animations must resume after unpause")
+
+	# Verify spawning all major skill VFX profiles on _vfx_layer
+	for sk_vfx_id: StringName in expected_profiles_62.keys():
+		var is_en_sk: bool = String(sk_vfx_id).begins_with("enemy_")
+		var t_list: Array[Vector2] = [Vector2(140, 140)]
+		if not is_en_sk:
+			t_list = [Vector2(455, 132), Vector2(548, 152)]
+		var f_pos: Vector2 = Vector2(455, 132) if is_en_sk else Vector2(100, 140)
+		var fx_node: Node2D = CombatVFX.spawn_skill_vfx(arena_62._vfx_layer, sk_vfx_id, f_pos, t_list, true, is_en_sk)
+		assert(fx_node != null and fx_node.is_inside_tree(), "Skill VFX must spawn in tree for " + String(sk_vfx_id))
+		assert(fx_node.process_mode == Node.PROCESS_MODE_PAUSABLE, "Skill VFX root must use PROCESS_MODE_PAUSABLE")
+		assert(fx_node.get_child_count() > 0, "Skill VFX must create visual child nodes for " + String(sk_vfx_id))
+
+	# Verify Hitstop timing clamp & stage pause/resume
+	arena_62.trigger_hitstop(0.05)
+	assert(arena_62._hitstop_active, "trigger_hitstop must activate hitstop")
+	assert(arena_62._hitstop_remaining >= 0.04 and arena_62._hitstop_remaining <= 0.06, "Hitstop duration must stay in 40-60ms range")
+	assert(arena_62._cats_stage.process_mode == Node.PROCESS_MODE_DISABLED, "Hitstop must disable _cats_stage")
+	assert(arena_62._enemies_stage.process_mode == Node.PROCESS_MODE_DISABLED, "Hitstop must disable _enemies_stage")
+	assert(arena_62._vfx_layer.process_mode == Node.PROCESS_MODE_DISABLED, "Hitstop must disable _vfx_layer")
+	arena_62._process(0.06)
+	assert(not arena_62._hitstop_active, "Hitstop must clear once duration elapses")
+	assert(arena_62._cats_stage.process_mode == Node.PROCESS_MODE_INHERIT, "Hitstop end must restore _cats_stage")
+	assert(arena_62._enemies_stage.process_mode == Node.PROCESS_MODE_INHERIT, "Hitstop end must restore _enemies_stage")
+	assert(arena_62._vfx_layer.process_mode == Node.PROCESS_MODE_PAUSABLE, "Hitstop end must restore _vfx_layer")
+
+	# Verify QTE Crit-Sync triggers Hitstop and breaking enemy part spawns PartDebrisBurst + Hitstop
+	var prev_hs_count: int = arena_62._hitstop_trigger_count
+	arena_62._active_cat_index = 0
+	arena_62._selected_skill = DataCatalog.get_skill("titan_rail_shot")
+	arena_62._selected_enemy_index = 0
+	arena_62._selected_part_slot = PartData.PartSlot.ARMS
+	arena_62._enemies[0].arms_part.current_hp = 10
+	arena_62._on_qte_completed(1.5, "КРИТ-СИНХРО! (x1.5)", 12)
+	assert(arena_62._hitstop_trigger_count == prev_hs_count + 1, "QTE Crit-Sync / part destruction must trigger Hitstop")
+	assert(arena_62._vfx_layer.find_child("PartDebrisBurst", true, false) != null, "Breaking enemy part must spawn PartDebrisBurst")
+	assert(arena_62._enemies[0].arms_part.is_broken(), "Targeted enemy arms_part must be broken")
+
+	# Verify broken part periodic electric arcs on both cat and enemy rigs
+	arena_62._end_hitstop()
+	arena_62._party[0].arms_part.current_hp = 0
+	arena_62._cat_rigs[0]["electric_arc_timer"] = 0.05
+	arena_62._enemy_rigs[0]["electric_arc_timer"] = 0.05
+	arena_62._process(0.1)
+	var cat_arc_62: Line2D = (arena_62._cat_rigs[0]["arms_joint"] as Node).get_node_or_null("BrokenElectricArc") as Line2D
+	var enemy_arc_62: Line2D = (arena_62._enemy_rigs[0]["arms_joint"] as Node).get_node_or_null("BrokenElectricArc") as Line2D
+	assert(cat_arc_62 != null and cat_arc_62.process_mode == Node.PROCESS_MODE_PAUSABLE, "Broken cat part must emit pause-safe BrokenElectricArc")
+	assert(enemy_arc_62 != null and enemy_arc_62.process_mode == Node.PROCESS_MODE_PAUSABLE, "Broken enemy part must emit pause-safe BrokenElectricArc")
+
+	arena_62.queue_free()
+	await get_tree().process_frame
+
+	# Verify regular enemies arena (including drone hover & standard shadow)
+	var reg_arena_62: CombatArena = combat_packed_62.instantiate() as CombatArena
+	reg_arena_62.mid_battle_dialogue_enabled = false
+	reg_arena_62.setup_battle({"node_id": 621, "node_type": "COMBAT"})
+	add_child(reg_arena_62)
+	await get_tree().process_frame
+	for erig_62: Dictionary in reg_arena_62._enemy_rigs:
+		var rsh_62: Sprite2D = erig_62.get("shadow_spr", null) as Sprite2D
+		assert(rsh_62 != null and rsh_62.name == "ContactShadow", "Regular enemy rig must also have ContactShadow")
+	reg_arena_62.queue_free()
+	await get_tree().process_frame
+
+	print("[30] Issue #62: Combat VFX, idle animations, contact shadows & Hitstop verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
