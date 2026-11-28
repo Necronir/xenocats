@@ -4031,8 +4031,32 @@ func _begin_enemy_turn(enemy_index: int) -> void:
 		chosen_pattern,
 		final_enemy_dmg,
 		1.0 if target_is_totem else defender.get_dodge_speed_multiplier(),
-		3.5
+		3.5,
+		_build_dodge_segment_ratios(defender, target_is_totem)
 	)
+
+func _build_dodge_segment_ratios(defender: CatMechInstance, is_totem: bool) -> Dictionary:
+	if is_totem:
+		var totem_ratio: float = clampf(float(_pyramid_current_hp) / float(maxi(1, _pyramid_max_hp)), 0.0, 1.0)
+		return {
+			PartData.PartSlot.ARMS: totem_ratio,
+			PartData.PartSlot.BODY: totem_ratio,
+			PartData.PartSlot.LEGS: totem_ratio
+		}
+	var ratios: Dictionary = {
+		PartData.PartSlot.ARMS: 1.0,
+		PartData.PartSlot.BODY: 1.0,
+		PartData.PartSlot.LEGS: 1.0
+	}
+	if defender == null:
+		return ratios
+	for slot: PartData.PartSlot in [PartData.PartSlot.ARMS, PartData.PartSlot.BODY, PartData.PartSlot.LEGS]:
+		var part: PartInstance = defender.get_part(slot)
+		if part == null or part.is_broken():
+			ratios[slot] = 0.0
+		else:
+			ratios[slot] = clampf(float(part.current_hp) / float(maxi(1, part.get_max_hp())), 0.0, 1.0)
+	return ratios
 
 func _pick_target_cat_index() -> int:
 	# Тир 2 (Робокотопсоосёл) автоматически провоцирует врагов на тотем (ADR-002 Section 2.2)
@@ -4069,6 +4093,7 @@ func _on_dodge_part_hit(slot: PartData.PartSlot, raw_damage: int) -> void:
 		var pyr_res: Dictionary = apply_pyramid_damage(raw_damage, false)
 		var dealt_pyr: int = int(pyr_res["damage"])
 		var s_name_pyr: String = PartData.slot_to_russian(slot)
+		_dodge_arena.set_segment_states(_build_dodge_segment_ratios(hit_defender, true))
 		_log_label.text = (
 			"ПОПАДАНИЕ по тотему «Пирамида Бремена» [" + s_name_pyr + "]: -"
 			+ str(dealt_pyr) + " HP из общего пула (" + str(_pyramid_current_hp) + "/" + str(_pyramid_max_hp) + ")!"
@@ -4083,6 +4108,7 @@ func _on_dodge_part_hit(slot: PartData.PartSlot, raw_damage: int) -> void:
 		_dodge_arena.call_deferred("force_finish")
 		return
 	var res: Dictionary = defender.apply_part_damage(slot, raw_damage, false)
+	_dodge_arena.set_segment_states(_build_dodge_segment_ratios(defender, false))
 	var actual_slot: PartData.PartSlot = int(res["slot"]) as PartData.PartSlot
 	var dealt: int = int(res["damage"])
 	var part_obj: PartInstance = defender.get_part(actual_slot)

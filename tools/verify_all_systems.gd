@@ -3699,6 +3699,169 @@ func _ready() -> void:
 
 	print("[31] Issue #63: Fusion docking choreography, part reticle, ground ring & final boss phases verified OK")
 
+	# 32. Verify Issue #64: Dodge Box VFX (Spinning Saws, Trails, Oscilloscope, Segment Damage, Graze & Flash) and QTE VFX
+	print("\n--- [32] VERIFYING ISSUE #64: DODGE BOX VFX & QTE TIMING BAR VFX ---")
+	var da_64: DodgeArena = DodgeArena.new()
+	add_child(da_64)
+	await get_tree().process_frame
+	da_64.start_dodge("FELIX", &"saw_sweep", 10, 1.0, 6.0)
+
+	# 32.1 Spinning saw bullet
+	var b_saw_64: Area2D = da_64._create_bullet(Vector2(140.0, 80.0), Vector2(-96.0, 0.0), da_64._tex_saw, Vector2(10.0, 10.0))
+	var saw_rot_before: float = b_saw_64.rotation
+	da_64._process(0.1)
+	assert(absf(b_saw_64.rotation - saw_rot_before) > 0.5, "Saw bullet must spin during _process")
+
+	# 32.2 Trails behind laser, orb, and orbital bomb + residual fading trails
+	var b_laser_64: Area2D = da_64._create_bullet(Vector2(40.0, 60.0), Vector2(110.0, 0.0), da_64._tex_laser, Vector2(12.0, 5.0), &"linear")
+	var b_orb_64: Area2D = da_64._create_bullet(Vector2(40.0, 90.0), Vector2(60.0, 0.0), da_64._tex_orb, Vector2(12.0, 12.0), &"homing", {"homing_speed": 62.0, "turn_rate": 2.2})
+	var b_bomb_64: Area2D = da_64._create_bullet(Vector2(110.0, 22.0), Vector2(0.0, 260.0), da_64._tex_satellite_bomb, Vector2(12.0, 18.0), &"linear")
+	for _step_64: int in range(5):
+		da_64._process(0.04)
+
+	var seen_trail_styles: Array[StringName] = []
+	for b_ent_64: Dictionary in da_64._bullets:
+		var bn_64: Area2D = b_ent_64.get("node", null) as Area2D
+		if bn_64 == b_laser_64 or bn_64 == b_orb_64 or bn_64 == b_bomb_64:
+			var tr_style_64: StringName = b_ent_64.get("trail_style", &"") as StringName
+			var tr_pts_64: Array = b_ent_64.get("trail", []) as Array
+			assert(tr_pts_64.size() >= 2, "Trail bullets must accumulate >= 2 trail points for " + String(tr_style_64))
+			seen_trail_styles.append(tr_style_64)
+	assert(seen_trail_styles.has(&"laser") and seen_trail_styles.has(&"orb") and seen_trail_styles.has(&"bomb"), "Laser, orb, and orbital bomb must all record trails")
+
+	da_64._on_segment_hit(PartData.PartSlot.BODY, b_laser_64)
+	assert(da_64._fading_trails.size() >= 1, "Removed bullet with trail must archive into _fading_trails")
+	da_64._process(0.25)
+	assert(da_64._fading_trails.is_empty(), "Archived fading trails must expire cleanly")
+
+	# 32.3 Oscilloscope radio-frequency backdrop & pause safety
+	var box_r_64: Rect2 = Rect2(da_64._box_origin, Vector2(DodgeArena.BOX_W, DodgeArena.BOX_H))
+	var osc_a: PackedVector2Array = da_64.get_oscilloscope_points(box_r_64)
+	assert(osc_a.size() >= 20, "Oscilloscope waveform must contain >= 20 points")
+	for pt_64: Vector2 in osc_a:
+		assert(box_r_64.has_point(pt_64), "Oscilloscope waveform point must stay inside dodge box")
+	da_64._process(0.12)
+	var osc_b: PackedVector2Array = da_64.get_oscilloscope_points(box_r_64)
+	assert(not osc_a[4].is_equal_approx(osc_b[4]), "Oscilloscope waveform must animate over time")
+
+	var bg_t_before: float = da_64._bg_anim_time
+	get_tree().paused = true
+	for _pf64: int in range(3):
+		await get_tree().process_frame
+	assert(not da_64.can_process() and is_equal_approx(da_64._bg_anim_time, bg_t_before), "DodgeArena backdrop animation must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	# 32.4 3-segment visual states (ARMS / BODY / LEGS)
+	da_64.set_segment_states({
+		PartData.PartSlot.ARMS: 0.0,
+		PartData.PartSlot.BODY: 0.35,
+		PartData.PartSlot.LEGS: 1.0
+	})
+	assert(da_64.get_segment_state(PartData.PartSlot.ARMS) == &"broken", "ARMS at 0% must report broken")
+	assert(da_64.get_segment_state(PartData.PartSlot.BODY) == &"damaged", "BODY at 35% must report damaged")
+	assert(da_64.get_segment_state(PartData.PartSlot.LEGS) == &"intact", "LEGS at 100% must report intact")
+	da_64._fx_sparks.clear()
+	for _seg_step: int in range(6):
+		da_64._process(0.08)
+	assert(da_64._fx_sparks.size() > 0, "Damaged/broken avatar segments must emit sparks")
+	assert((da_64._segment_sprites[PartData.PartSlot.LEGS] as Sprite2D).modulate.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)), "Intact LEGS segment must remain unmodulated white")
+	assert(not (da_64._segment_sprites[PartData.PartSlot.ARMS] as Sprite2D).modulate.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)), "Broken ARMS segment must modulate/blink")
+
+	da_64.queue_free()
+	await get_tree().process_frame
+
+	# 32.5 CombatArena live segment state sync into DodgeArena
+	var prev_tuts_64: bool = SaveManager.settings.tutorials_enabled if SaveManager.settings != null else false
+	if SaveManager.settings != null:
+		SaveManager.settings.tutorials_enabled = false
+	SaveManager.start_new_run(646464)
+	for cat_64: CatMechInstance in SaveManager.party:
+		cat_64.arms_part.current_hp = 0
+		cat_64.legs_part.current_hp = int(float(cat_64.legs_part.get_max_hp()) * 0.3)
+	var combat_packed_64: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var arena_64: CombatArena = combat_packed_64.instantiate() as CombatArena
+	arena_64.mid_battle_dialogue_enabled = false
+	arena_64.setup_battle({"node_id": 640, "node_type": "COMBAT"})
+	add_child(arena_64)
+	await get_tree().process_frame
+	arena_64._begin_enemy_turn(0)
+	await get_tree().create_timer(0.65, false).timeout
+	assert(arena_64._dodge_arena._active, "DodgeArena must become active on enemy turn")
+	assert(arena_64._dodge_arena.get_segment_state(PartData.PartSlot.ARMS) == &"broken", "DodgeArena must reflect broken ARMS")
+	assert(arena_64._dodge_arena.get_segment_state(PartData.PartSlot.LEGS) == &"damaged", "DodgeArena must reflect damaged LEGS")
+	assert(arena_64._dodge_arena.get_segment_state(PartData.PartSlot.BODY) == &"intact", "DodgeArena must reflect intact BODY")
+	var def_cat_64: CatMechInstance = arena_64._party[arena_64._defending_cat_index]
+	def_cat_64.body_part.current_hp = int(float(def_cat_64.body_part.get_max_hp()) * 0.4)
+	arena_64._on_dodge_part_hit(PartData.PartSlot.BODY, 5)
+	assert(arena_64._dodge_arena.get_segment_state(PartData.PartSlot.BODY) == &"damaged", "Hit dropping BODY <= 50% must live-update DodgeArena segment state")
+	arena_64.queue_free()
+	await get_tree().process_frame
+	if SaveManager.settings != null:
+		SaveManager.settings.tutorials_enabled = prev_tuts_64
+
+	# 32.6 Graze sparks & red border flash on damage
+	var da_64_gr: DodgeArena = DodgeArena.new()
+	add_child(da_64_gr)
+	await get_tree().process_frame
+	da_64_gr.start_dodge("FELIX", &"saw_sweep", 10, 1.0, 5.0)
+	var graze_b: Area2D = da_64_gr._create_bullet(
+		da_64_gr._avatar_root.position + Vector2(19.0, 0.0),
+		Vector2(0.0, 0.0),
+		da_64_gr._tex_saw,
+		Vector2(10.0, 10.0),
+		&"linear"
+	)
+	da_64_gr._process(0.02)
+	assert(da_64_gr._graze_count >= 1 and da_64_gr._fx_sparks.size() > 0, "Near-miss bullet must trigger graze sparks")
+	da_64_gr._on_segment_hit(PartData.PartSlot.BODY, graze_b)
+	assert(da_64_gr._border_flash_timer > 0.2, "Segment hit must trigger red box border flash")
+	da_64_gr._process(0.35)
+	assert(is_equal_approx(da_64_gr._border_flash_timer, 0.0), "Red box border flash must decay cleanly")
+	da_64_gr.queue_free()
+	await get_tree().process_frame
+
+	# 32.7 QTEController cursor trail, pulsing PERFECT glow, and Crit-Sync shockwave + pixel notes burst
+	var qte_64: QTEController = QTEController.new()
+	add_child(qte_64)
+	await get_tree().process_frame
+	qte_64.start_qte("ЛАЗЕРНЫЕ КОГТИ", 1.0)
+	assert(qte_64._perfect_glow_sprite != null and qte_64._perfect_glow_sprite.material == ShaderLibrary.get_additive_material(), "QTE PERFECT zone must have BLEND_MODE_ADD glow sprite")
+	for _q_step: int in range(5):
+		qte_64._process(0.03)
+	assert(qte_64._cursor_trail.size() >= 3 and qte_64._pulse_time > 0.1, "QTE cursor must accumulate trail samples and pulse PERFECT glow")
+
+	qte_64._cursor_pos = 0.60
+	qte_64.trigger_strike()
+	assert(qte_64._crit_shockwaves.is_empty() and qte_64._crit_notes.is_empty(), "GOOD QTE hit must not spawn Crit-Sync shockwave/notes")
+
+	qte_64.start_qte("АКУСТИЧЕСКИЙ ШТОРМ", 1.0)
+	qte_64._cursor_pos = 0.78
+	qte_64.trigger_strike()
+	assert(qte_64._title_label.text == "КРИТ-СИНХРО! (x1.5)", "PERFECT zone strike must trigger КРИТ-СИНХРО! (x1.5)")
+	assert(qte_64._crit_shockwaves.size() >= 2, "Crit-Sync must spawn concentric shockwaves")
+	assert(qte_64._crit_notes.size() >= 6, "Crit-Sync must spawn bursting pixel notes")
+	var first_note_tex: Texture2D = qte_64._crit_notes[0]["tex"] as Texture2D
+	assert(first_note_tex == CombatVFX.get_note_texture(0) or first_note_tex == CombatVFX.get_note_texture(1), "QTE burst notes must use CombatVFX pixel note textures")
+	var sw_r0: float = float(qte_64._crit_shockwaves[0]["radius"])
+	var note_p0: Vector2 = qte_64._crit_notes[0]["pos"] as Vector2
+	qte_64._process(0.08)
+	assert(float(qte_64._crit_shockwaves[0]["radius"]) > sw_r0, "Crit-Sync shockwave must expand over time")
+	assert(not (qte_64._crit_notes[0]["pos"] as Vector2).is_equal_approx(note_p0), "Crit-Sync pixel notes must scatter outward")
+
+	var qte_pt_before: float = qte_64._pulse_time
+	get_tree().paused = true
+	for _pq: int in range(3):
+		await get_tree().process_frame
+	assert(not qte_64.can_process() and is_equal_approx(qte_64._pulse_time, qte_pt_before), "QTEController animations must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	qte_64.queue_free()
+	await get_tree().process_frame
+
+	print("[32] Issue #64: Dodge Box & QTE Timing Bar VFX verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
