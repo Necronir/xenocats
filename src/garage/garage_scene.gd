@@ -19,6 +19,8 @@ var _preview_arms: Sprite2D = null
 var _preview_legs: Sprite2D = null
 var _preview_arms_joint: Marker2D = null
 var _preview_legs_joint: Marker2D = null
+var _highlighted_slot: int = int(PartData.PartSlot.BODY)
+var _preview_eye_glows: Array[Sprite2D] = []
 
 func setup_garage(payload: Dictionary) -> void:
 	_payload = payload
@@ -324,6 +326,14 @@ func _refresh_view() -> void:
 	if cat.legs_part != null and cat.legs_part.data != null and ResourceLoader.exists(cat.legs_part.data.texture_path):
 		_preview_legs.texture = load(cat.legs_part.data.texture_path) as Texture2D
 
+	for old_glow: Sprite2D in _preview_eye_glows:
+		if is_instance_valid(old_glow):
+			old_glow.queue_free()
+	_preview_eye_glows.clear()
+	var body_pid: StringName = cat.body_part.data.part_id if (cat.body_part != null and cat.body_part.data != null) else &""
+	var eye_specs: Array[Dictionary] = ShaderLibrary.get_cat_eye_glow_specs(body_pid, cat.cat_id)
+	_preview_eye_glows = ShaderLibrary.attach_eye_glows(_preview_body, eye_specs)
+
 	for child: Node in _cat_details_box.get_children():
 		child.queue_free()
 
@@ -446,6 +456,13 @@ func _refresh_view() -> void:
 				SaveManager.save_run()
 				_refresh_view()
 		)
+		var slot_col: Color = _get_slot_outline_color(int(slot))
+		rep_btn.focus_entered.connect(func() -> void:
+			set_highlighted_slot(int(slot), slot_col)
+		)
+		rep_btn.mouse_entered.connect(func() -> void:
+			set_highlighted_slot(int(slot), slot_col)
+		)
 		slot_card.add_child(rep_btn)
 		repair_buttons.append(rep_btn)
 
@@ -466,6 +483,7 @@ func _refresh_view() -> void:
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_l.add_theme_font_size_override("font_size", 9)
 		_inventory_box.add_child(empty_l)
+		set_highlighted_slot(_highlighted_slot, _get_slot_outline_color(_highlighted_slot))
 		return
 
 	for inv_idx: int in range(SaveManager.spare_parts_inventory.size()):
@@ -520,9 +538,15 @@ func _refresh_view() -> void:
 			eq_btn.text = "Установить на " + cat.display_name + " (" + str(proj_w) + "/" + str(proj_cap) + " т)"
 		eq_btn.add_theme_font_size_override("font_size", 8)
 		_style_garage_button(eq_btn, &"equip")
+		var eq_slot_int: int = int(pdata.slot)
+		var eq_col: Color = Color(1.0, 0.42, 0.28, 1.0) if will_overweight else _get_slot_outline_color(eq_slot_int)
 		eq_btn.focus_entered.connect(func() -> void:
 			if _right_scroll != null:
 				_right_scroll.ensure_control_visible(eq_btn)
+			set_highlighted_slot(eq_slot_int, eq_col)
+		)
+		eq_btn.mouse_entered.connect(func() -> void:
+			set_highlighted_slot(eq_slot_int, eq_col)
 		)
 		eq_btn.pressed.connect(func() -> void:
 			_equip_inventory_part(inv_idx, pdata, display_hp)
@@ -537,6 +561,44 @@ func _refresh_view() -> void:
 				ibtn.focus_neighbor_left = ibtn.get_path_to(repair_buttons[0])
 		for rbtn: Button in repair_buttons:
 			rbtn.focus_neighbor_right = rbtn.get_path_to(inv_buttons[0])
+	set_highlighted_slot(_highlighted_slot, _get_slot_outline_color(_highlighted_slot))
+
+
+func _get_slot_outline_color(slot: int) -> Color:
+	match slot:
+		int(PartData.PartSlot.BODY):
+			return Color(0.35, 0.96, 1.0, 1.0)
+		int(PartData.PartSlot.ARMS):
+			return Color(1.0, 0.78, 0.25, 1.0)
+		int(PartData.PartSlot.LEGS):
+			return Color(0.45, 1.0, 0.55, 1.0)
+	return Color(0.35, 0.96, 1.0, 1.0)
+
+
+func set_highlighted_slot(slot: int, outline_color: Color = Color(0.35, 0.96, 1.0, 1.0)) -> void:
+	_highlighted_slot = clampi(slot, int(PartData.PartSlot.BODY), int(PartData.PartSlot.LEGS))
+	var slot_sprites: Dictionary = {
+		int(PartData.PartSlot.BODY): _preview_body,
+		int(PartData.PartSlot.ARMS): _preview_arms,
+		int(PartData.PartSlot.LEGS): _preview_legs
+	}
+	for s_key: int in slot_sprites.keys():
+		var spr: Sprite2D = slot_sprites[s_key] as Sprite2D
+		if spr == null or not is_instance_valid(spr):
+			continue
+		if s_key == _highlighted_slot:
+			var existing_mat: ShaderMaterial = spr.material as ShaderMaterial
+			if existing_mat != null and existing_mat.shader == ShaderLibrary.get_outline_shader():
+				existing_mat.set_shader_parameter(&"outline_color", outline_color)
+				existing_mat.set_shader_parameter(&"enabled", 1.0)
+			else:
+				spr.material = ShaderLibrary.create_outline_material(outline_color, 1.0, 4.5)
+		else:
+			spr.material = null
+
+
+func get_highlighted_slot() -> int:
+	return _highlighted_slot
 
 func _equip_inventory_part(inv_index: int, new_pdata: PartData, saved_hp: int = -1) -> void:
 	var cat: CatMechInstance = SaveManager.party[_selected_cat_idx]

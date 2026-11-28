@@ -389,6 +389,11 @@ func _render_act1_dialogue() -> void:
 
 	_speaker_label.text = String(item["speaker_name"]) + " [" + mood.to_upper() + "]"
 	_dialogue_text.text = text_body
+	if _portrait_rect != null:
+		if mood == "glitch":
+			_portrait_rect.material = ShaderLibrary.create_glitch_material(0.72)
+		else:
+			_portrait_rect.material = null
 
 	if _line_cursor >= _lines.size() - 1:
 		_next_btn.visible = false
@@ -524,6 +529,7 @@ func _build_stage_lighting() -> void:
 	_lighting_canvas = Node2D.new()
 	_lighting_canvas.name = "LightingCanvas"
 	_lighting_canvas.z_index = 2
+	_lighting_canvas.material = ShaderLibrary.get_additive_material()
 	_lighting_canvas.draw.connect(_on_lighting_canvas_draw)
 	_concert_stage.add_child(_lighting_canvas)
 
@@ -617,6 +623,7 @@ func _build_character_rigs() -> void:
 		if ResourceLoader.exists(String(cfg["body"])):
 			body_spr.texture = load(String(cfg["body"])) as Texture2D
 		root.add_child(body_spr)
+		ShaderLibrary.attach_eye_glows(body_spr, ShaderLibrary.get_cat_eye_glow_specs(&"", StringName(String(cfg["id"]))))
 
 		# Спрайт рук / инструмента
 		var arms_spr: Sprite2D = Sprite2D.new()

@@ -54,6 +54,9 @@ var _enemy_rigs: Array[Dictionary] = []
 var _fusion_controller: CombatFusionController = null
 var _fusion_participating_ids: Array[StringName] = []
 var _shake_tween: Tween = null
+var _highlighted_enemy_index: int = -1
+var _highlighted_part_slot: int = -1
+var _highlight_all_enemies: bool = false
 var mid_battle_dialogue_enabled: bool = true
 var _mid_battle_dialogue: MidBattleDialogueOverlay = null
 var _force_headless_mid_battle_dialogue: bool = false
@@ -651,7 +654,7 @@ func _play_enemy_attack_recoil(enemy_index: int) -> void:
 	if body_spr != null:
 		tw.parallel().tween_property(body_spr, "rotation", 0.0, 0.15)
 
-func _play_rig_hurt(rig: Dictionary, intensity: float = 6.0, target_part: PartData.PartSlot = PartData.PartSlot.BODY) -> void:
+func _play_rig_hurt(rig: Dictionary, intensity: float = 6.0, target_part: PartData.PartSlot = PartData.PartSlot.BODY, is_crit: bool = false) -> void:
 	var root: Node2D = rig.get("root") as Node2D
 	var base_pos: Vector2 = rig.get("base_pos", Vector2.ZERO) as Vector2
 	if root == null:
@@ -664,7 +667,7 @@ func _play_rig_hurt(rig: Dictionary, intensity: float = 6.0, target_part: PartDa
 	tw.tween_property(root, "position", base_pos + Vector2(-intensity * 0.4, 1), 0.03)
 	tw.tween_property(root, "position", base_pos, 0.04)
 
-	# Вспышка поврежденного спрайта
+	# Шейдерная вспышка силуэта поврежденного спрайта (Issue #61)
 	var flash_spr: Sprite2D = null
 	if target_part == PartData.PartSlot.ARMS and rig.get("arms_spr") != null:
 		flash_spr = rig["arms_spr"] as Sprite2D
@@ -674,10 +677,259 @@ func _play_rig_hurt(rig: Dictionary, intensity: float = 6.0, target_part: PartDa
 		flash_spr = rig.get("body_spr") as Sprite2D
 
 	if flash_spr != null:
-		var orig_mod: Color = flash_spr.modulate
-		var flash_tw: Tween = create_tween()
-		flash_tw.tween_property(flash_spr, "modulate", Color(1.9, 0.4, 0.4, 1.0), 0.04)
-		flash_tw.tween_property(flash_spr, "modulate", orig_mod, 0.14)
+		var flash_col: Color = Color(1.0, 0.94, 0.42, 1.0) if is_crit else Color(1.0, 1.0, 1.0, 1.0)
+		_play_sprite_hit_flash(flash_spr, flash_col, 0.045, 0.14)
+
+
+func _start_sprite_transient_fx(spr: Sprite2D, mat: ShaderMaterial) -> void:
+	if spr == null or not is_instance_valid(spr):
+		return
+	if spr.has_meta(&"_transient_fx_tween"):
+		var prev_tw: Variant = spr.get_meta(&"_transient_fx_tween")
+		if prev_tw is Tween and (prev_tw as Tween).is_valid():
+			(prev_tw as Tween).kill()
+	spr.set_meta(&"_transient_fx_active", true)
+	spr.material = mat
+
+
+func _finish_sprite_transient_fx(spr: Sprite2D) -> void:
+	if spr == null or not is_instance_valid(spr):
+		return
+	spr.set_meta(&"_transient_fx_active", false)
+	if spr.has_meta(&"_transient_fx_tween"):
+		spr.remove_meta(&"_transient_fx_tween")
+	spr.material = null
+	_refresh_combat_outlines()
+
+
+func _play_sprite_hit_flash(
+	spr: Sprite2D,
+	flash_color: Color = Color.WHITE,
+	peak_sec: float = 0.045,
+	fade_sec: float = 0.14
+) -> void:
+	if spr == null or not is_instance_valid(spr):
+		return
+	var mat: ShaderMaterial = ShaderLibrary.create_hit_flash_material(flash_color, 1.0)
+	_start_sprite_transient_fx(spr, mat)
+	var tw: Tween = create_tween()
+	if peak_sec > 0.0:
+		tw.tween_interval(peak_sec)
+	tw.tween_property(mat, "shader_parameter/flash_amount", 0.0, maxf(0.02, fade_sec)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	spr.set_meta(&"_transient_fx_tween", tw)
+	tw.finished.connect(func() -> void:
+		_finish_sprite_transient_fx(spr)
+	)
+
+
+func _play_sprite_glitch(spr: Sprite2D, peak_intensity: float = 0.85, duration: float = 0.42) -> void:
+	if spr == null or not is_instance_valid(spr):
+		return
+	var mat: ShaderMaterial = ShaderLibrary.create_glitch_material(peak_intensity)
+	_start_sprite_transient_fx(spr, mat)
+	var tw: Tween = create_tween()
+	tw.tween_interval(0.12)
+	tw.tween_property(mat, "shader_parameter/intensity", 0.0, maxf(0.05, duration)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	spr.set_meta(&"_transient_fx_tween", tw)
+	tw.finished.connect(func() -> void:
+		_finish_sprite_transient_fx(spr)
+	)
+
+
+func _play_rig_glitch(rig: Dictionary, peak_intensity: float = 0.85, duration: float = 0.42) -> void:
+	for key: String in ["body_spr", "arms_spr", "legs_spr"]:
+		var spr: Sprite2D = rig.get(key, null) as Sprite2D
+		if spr != null and is_instance_valid(spr):
+			_play_sprite_glitch(spr, peak_intensity, duration)
+
+
+func _apply_outline_to_sprite(spr: Sprite2D, active: bool, col: Color = Color(1.0, 0.92, 0.35, 1.0)) -> void:
+	if spr == null or not is_instance_valid(spr):
+		return
+	if spr.has_meta(&"_transient_fx_active") and bool(spr.get_meta(&"_transient_fx_active")):
+		return
+	if active:
+		var existing: ShaderMaterial = spr.material as ShaderMaterial
+		if existing != null and existing.shader == ShaderLibrary.get_outline_shader():
+			existing.set_shader_parameter(&"outline_color", col)
+			existing.set_shader_parameter(&"enabled", 1.0)
+		else:
+			spr.material = ShaderLibrary.create_outline_material(col, 1.0, 4.5)
+	else:
+		var existing: ShaderMaterial = spr.material as ShaderMaterial
+		if existing != null and existing.shader == ShaderLibrary.get_outline_shader():
+			spr.material = null
+
+
+func _set_highlighted_target(enemy_idx: int, part_slot: int = -1) -> void:
+	_highlight_all_enemies = false
+	_highlighted_enemy_index = enemy_idx
+	_highlighted_part_slot = part_slot
+	_refresh_combat_outlines()
+
+
+func _set_aoe_target_highlight(active: bool) -> void:
+	_highlight_all_enemies = active
+	_highlighted_enemy_index = -1
+	_highlighted_part_slot = -1
+	_refresh_combat_outlines()
+
+
+func _clear_highlighted_target() -> void:
+	_highlight_all_enemies = false
+	_highlighted_enemy_index = -1
+	_highlighted_part_slot = -1
+	_refresh_combat_outlines()
+
+
+func _refresh_combat_outlines() -> void:
+	var state: int = int(_fsm.current_state) if _fsm != null else -1
+	var is_player_turn: bool = (
+		state == int(CombatFSM.State.PLAYER_SELECT_ACTION)
+		or state == int(CombatFSM.State.PLAYER_SELECT_TARGET)
+	)
+	var is_enemy_turn: bool = (
+		state == int(CombatFSM.State.ENEMY_AI_SELECT)
+		or state == int(CombatFSM.State.SPAWN_DODGE_BOX)
+		or state == int(CombatFSM.State.DODGE_REALTIME_MINIGAME)
+	)
+
+	var active_cat: CatMechInstance = (
+		_party[_active_cat_index]
+		if (_active_cat_index >= 0 and _active_cat_index < _party.size())
+		else null
+	)
+	var defending_cat: CatMechInstance = (
+		_party[_defending_cat_index]
+		if (_defending_cat_index >= 0 and _defending_cat_index < _party.size())
+		else null
+	)
+	var pyramid_highlight: bool = false
+	var pyramid_col: Color = Color(1.0, 0.92, 0.32, 1.0)
+
+	if _pyramid_active:
+		if is_player_turn and active_cat != null and (_is_cat_in_active_fusion(active_cat) or _fusion_just_activated):
+			pyramid_highlight = true
+			pyramid_col = Color(1.0, 0.92, 0.32, 1.0)
+		elif is_enemy_turn and defending_cat != null and (
+			_is_cat_in_active_fusion(defending_cat)
+			or (_fusion_controller != null and _fusion_controller.current_tier == CombatFusionController.FusionTier.ROBO_CATDOG_DONKEY)
+		):
+			pyramid_highlight = true
+			pyramid_col = Color(0.35, 0.92, 1.0, 0.95)
+	_apply_outline_to_sprite(_pyramid_sprite, pyramid_highlight, pyramid_col)
+
+	for i: int in range(_cat_rigs.size()):
+		var rig: Dictionary = _cat_rigs[i]
+		var cat: CatMechInstance = _party[i] if i < _party.size() else null
+		var active_hl: bool = false
+		var hl_col: Color = Color(1.0, 0.92, 0.32, 1.0)
+		if cat != null and cat.is_alive() and not (_pyramid_active and _is_cat_in_active_fusion(cat)):
+			if is_player_turn and i == _active_cat_index:
+				active_hl = true
+				hl_col = Color(1.0, 0.92, 0.32, 1.0)
+			elif is_enemy_turn and i == _defending_cat_index:
+				active_hl = true
+				hl_col = Color(0.35, 0.92, 1.0, 0.95)
+		for key: String in ["body_spr", "arms_spr", "legs_spr"]:
+			_apply_outline_to_sprite(rig.get(key, null) as Sprite2D, active_hl, hl_col)
+
+	for j: int in range(_enemy_rigs.size()):
+		var erig: Dictionary = _enemy_rigs[j]
+		var en: EnemyInstance = _enemies[j] if j < _enemies.size() else null
+		var b_spr: Sprite2D = erig.get("body_spr", null) as Sprite2D
+		var a_spr: Sprite2D = erig.get("arms_spr", null) as Sprite2D
+		var l_spr: Sprite2D = erig.get("legs_spr", null) as Sprite2D
+
+		if en == null or not en.is_alive():
+			_apply_outline_to_sprite(b_spr, false)
+			_apply_outline_to_sprite(a_spr, false)
+			_apply_outline_to_sprite(l_spr, false)
+			continue
+
+		if _highlight_all_enemies:
+			var aoe_col: Color = Color(1.0, 0.42, 0.24, 1.0)
+			_apply_outline_to_sprite(b_spr, true, aoe_col)
+			_apply_outline_to_sprite(a_spr, true, aoe_col)
+			_apply_outline_to_sprite(l_spr, true, aoe_col)
+		elif _highlighted_enemy_index == j:
+			if en.final_boss_controller != null:
+				var fseg: BossColoredSegment = en.final_boss_controller.get_current_segment()
+				var seg_col: Color = BossColoredSegment.color_to_godot_color(fseg.affinity_color) if fseg != null else Color(1.0, 0.35, 0.28, 1.0)
+				_apply_outline_to_sprite(b_spr, true, seg_col)
+				_apply_outline_to_sprite(a_spr, true, seg_col)
+				_apply_outline_to_sprite(l_spr, true, seg_col)
+			elif en.is_modular() and _highlighted_part_slot >= 0:
+				var body_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.BODY))
+				var arms_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.ARMS))
+				var legs_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.LEGS))
+				_apply_outline_to_sprite(b_spr, body_on, Color(1.0, 0.32, 0.28, 1.0))
+				_apply_outline_to_sprite(a_spr, arms_on, Color(1.0, 0.78, 0.24, 1.0))
+				_apply_outline_to_sprite(l_spr, legs_on, Color(0.42, 1.0, 0.48, 1.0))
+			else:
+				_apply_outline_to_sprite(b_spr, true, Color(1.0, 0.35, 0.28, 1.0))
+				_apply_outline_to_sprite(a_spr, true, Color(1.0, 0.35, 0.28, 1.0))
+				_apply_outline_to_sprite(l_spr, true, Color(1.0, 0.35, 0.28, 1.0))
+		elif is_enemy_turn and j == _active_enemy_index:
+			var atk_col: Color = Color(1.0, 0.32, 0.25, 1.0)
+			_apply_outline_to_sprite(b_spr, true, atk_col)
+			_apply_outline_to_sprite(a_spr, true, atk_col)
+			_apply_outline_to_sprite(l_spr, true, atk_col)
+		else:
+			_apply_outline_to_sprite(b_spr, false)
+			_apply_outline_to_sprite(a_spr, false)
+			_apply_outline_to_sprite(l_spr, false)
+
+
+func _spawn_additive_laser_beam(
+	from_pos: Vector2,
+	to_pos: Vector2,
+	beam_color: Color = Color(0.35, 0.96, 1.0, 0.95),
+	is_crit: bool = false
+) -> Node2D:
+	var holder: Node2D = Node2D.new()
+	holder.name = "AdditiveLaserBeam"
+	holder.z_index = 22
+	add_child(holder)
+
+	var delta_vec: Vector2 = to_pos - from_pos
+	var dist: float = maxf(8.0, delta_vec.length())
+	var ang: float = delta_vec.angle()
+
+	var muzzle: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_ORB_TEX_PATH,
+		beam_color,
+		from_pos,
+		Vector2.ONE * (0.95 if is_crit else 0.7),
+		"MuzzleFlare"
+	)
+	holder.add_child(muzzle)
+
+	var beam: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEAM_TEX_PATH,
+		beam_color,
+		(from_pos + to_pos) * 0.5,
+		Vector2(dist / 42.0, 1.35 if is_crit else 0.95),
+		"BeamGlow"
+	)
+	beam.rotation = ang
+	holder.add_child(beam)
+
+	var impact: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_ORB_TEX_PATH,
+		beam_color,
+		to_pos,
+		Vector2.ONE * (1.25 if is_crit else 0.9),
+		"ImpactFlare"
+	)
+	holder.add_child(impact)
+
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(holder, "modulate:a", 0.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(beam, "scale:y", 0.2, 0.22)
+	tw.finished.connect(holder.queue_free)
+	return holder
 
 func _spawn_cat_rigs() -> void:
 	for child: Node in _cats_stage.get_children():
@@ -705,6 +957,11 @@ func _spawn_cat_rigs() -> void:
 		if cat.body_part != null and cat.body_part.data != null and ResourceLoader.exists(cat.body_part.data.texture_path):
 			body_spr.texture = load(cat.body_part.data.texture_path) as Texture2D
 		root.add_child(body_spr)
+		var body_pid: StringName = cat.body_part.data.part_id if (cat.body_part != null and cat.body_part.data != null) else &""
+		var eye_glows: Array[Sprite2D] = ShaderLibrary.attach_eye_glows(
+			body_spr,
+			ShaderLibrary.get_cat_eye_glow_specs(body_pid, cat.cat_id)
+		)
 
 		# Точки сочленений Marker2D на спрайте Корпуса (ADR-001 Section 4, Issue #11)
 		var arms_joint_pos: Vector2 = Vector2(2, 2)
@@ -792,6 +1049,7 @@ func _spawn_cat_rigs() -> void:
 			"arms_sparks": arms_sparks,
 			"legs_smoke": legs_smoke,
 			"legs_sparks": legs_sparks,
+			"eye_glows": eye_glows,
 			"label": name_lbl
 		})
 
@@ -800,6 +1058,14 @@ func _spawn_cat_rigs() -> void:
 	_pyramid_sprite.position = Vector2(112, 148)
 	_pyramid_sprite.texture = load("res://assets/sprites/cats/bremen_pyramid.png") as Texture2D
 	_pyramid_sprite.visible = false
+	var pyr_glow: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_ORB_TEX_PATH,
+		Color(0.35, 0.95, 1.0, 0.65),
+		Vector2(0, -14),
+		Vector2(0.85, 0.85),
+		"PyramidCoreGlow"
+	)
+	_pyramid_sprite.add_child(pyr_glow)
 	_cats_stage.add_child(_pyramid_sprite)
 
 func _spawn_enemy_rigs() -> void:
@@ -891,6 +1157,12 @@ func _spawn_enemy_rigs() -> void:
 			if ResourceLoader.exists(sp_path):
 				body_spr.texture = load(sp_path) as Texture2D
 
+		var en_prefix: String = en.data.sprite_prefix if en.data != null else ""
+		var en_eye_glows: Array[Sprite2D] = ShaderLibrary.attach_eye_glows(
+			body_spr,
+			ShaderLibrary.get_enemy_eye_glow_specs(en_prefix)
+		)
+
 		var info_lbl: Label = Label.new()
 		info_lbl.position = Vector2(-52, -48)
 		info_lbl.size = Vector2(104, 20)
@@ -914,6 +1186,7 @@ func _spawn_enemy_rigs() -> void:
 			"arms_sparks": arms_sparks,
 			"legs_smoke": legs_smoke,
 			"legs_sparks": legs_sparks,
+			"eye_glows": en_eye_glows,
 			"label": info_lbl
 		})
 
@@ -949,6 +1222,10 @@ func _refresh_hud() -> void:
 		(rig["arms_sparks"] as CPUParticles2D).emitting = a_crit
 		(rig["legs_smoke"] as CPUParticles2D).emitting = l_crit
 		(rig["legs_sparks"] as CPUParticles2D).emitting = l_crit
+		var cat_glows: Array = rig.get("eye_glows", []) as Array
+		for eg: Variant in cat_glows:
+			if eg is Sprite2D and is_instance_valid(eg):
+				(eg as Sprite2D).visible = cat_is_alive and not cat.body_part.is_broken()
 
 	_pyramid_sprite.visible = _pyramid_active
 
@@ -963,6 +1240,10 @@ func _refresh_hud() -> void:
 			eroot.visible = en.is_alive()
 
 		var en_is_alive: bool = en.is_alive()
+		var en_glows: Array = erig.get("eye_glows", []) as Array
+		for e_eg: Variant in en_glows:
+			if e_eg is Sprite2D and is_instance_valid(e_eg):
+				(e_eg as Sprite2D).visible = en_is_alive
 		if en.is_modular():
 			var eb: PartInstance = en.body_part
 			var ea: PartInstance = en.arms_part
@@ -1165,6 +1446,8 @@ func _refresh_hud() -> void:
 			spd_l.add_theme_font_size_override("font_size", 8)
 			cv.add_child(spd_l)
 
+	_refresh_combat_outlines()
+
 func _make_part_hp_row(prefix: String, part: PartInstance, col: Color) -> Label:
 	var l: Label = Label.new()
 	l.add_theme_font_size_override("font_size", 8)
@@ -1362,6 +1645,9 @@ func _advance_turn() -> void:
 
 func _begin_player_turn(cat_index: int) -> void:
 	_active_cat_index = cat_index
+	_highlighted_enemy_index = -1
+	_highlighted_part_slot = -1
+	_highlight_all_enemies = false
 	_fsm.transition_to(CombatFSM.State.PLAYER_SELECT_ACTION)
 	_update_turn_order_header()
 
@@ -1468,6 +1754,13 @@ func _begin_player_turn(cat_index: int) -> void:
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.add_theme_font_size_override("font_size", 9)
 		_style_combat_button(btn, &"default")
+		var is_aoe_sk: bool = (sk.target_type == SkillData.TargetType.ALL_ENEMIES)
+		btn.focus_entered.connect(func() -> void:
+			_set_aoe_target_highlight(is_aoe_sk)
+		)
+		btn.mouse_entered.connect(func() -> void:
+			_set_aoe_target_highlight(is_aoe_sk)
+		)
 		btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
 			_on_skill_chosen(sk)
@@ -1588,11 +1881,9 @@ func _activate_fusion_tier(tier: CombatFusionController.FusionTier) -> void:
 			_pyramid_sprite.texture = load(spr_path) as Texture2D
 
 		_pyramid_sprite.scale = Vector2(0.75, 1.25)
-		_pyramid_sprite.modulate = Color(1.6, 1.5, 0.7, 1.0)
 		var dock_tw: Tween = create_tween()
-		dock_tw.set_parallel(true)
 		dock_tw.tween_property(_pyramid_sprite, "scale", Vector2(1.0, 1.0), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		dock_tw.tween_property(_pyramid_sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.2)
+		_play_sprite_hit_flash(_pyramid_sprite, Color(1.0, 0.92, 0.45, 1.0), 0.08, 0.16)
 		_emit_spark_burst(_pyramid_sprite.position, 22)
 		spawn_damage_number(
 			_pyramid_sprite.position,
@@ -1642,9 +1933,7 @@ func apply_pyramid_damage(raw_damage: int, _ignore_armor: bool = false) -> Dicti
 		p_tw.tween_property(_pyramid_sprite, "position", orig_pos + Vector2(5, -1), 0.03)
 		p_tw.tween_property(_pyramid_sprite, "position", orig_pos, 0.04)
 
-		var fl_tw: Tween = create_tween()
-		fl_tw.tween_property(_pyramid_sprite, "modulate", Color(1.9, 0.4, 0.4, 1.0), 0.04)
-		fl_tw.tween_property(_pyramid_sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.14)
+		_play_sprite_hit_flash(_pyramid_sprite, Color.WHITE, 0.045, 0.14)
 
 		spawn_damage_number(_pyramid_sprite.position, "-" + str(dealt) + " HP", Color(1.0, 0.4, 0.35), false)
 		_emit_spark_burst(_pyramid_sprite.position, 14)
@@ -1766,9 +2055,7 @@ func _play_pyramid_undock_vfx(dist_res: Dictionary) -> void:
 			var tw: Tween = create_tween()
 			tw.tween_property(root, "position", base_pos, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		if body_spr != null:
-			var fl_tw: Tween = create_tween()
-			fl_tw.tween_property(body_spr, "modulate", Color(1.4, 1.8, 2.0, 1.0), 0.06)
-			fl_tw.tween_property(body_spr, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.16)
+			_play_sprite_hit_flash(body_spr, Color(0.45, 0.96, 1.0, 1.0), 0.06, 0.16)
 		var cat_dmg: int = int(per_cat.get(i, 0))
 		if cat_dmg > 0:
 			spawn_damage_number(base_pos + Vector2(0, -10), "-" + str(cat_dmg) + " HP", Color(1.0, 0.55, 0.35), false)
@@ -1830,6 +2117,8 @@ func _on_skill_chosen(sk: SkillData) -> void:
 
 	var target_buttons: Array[Button] = []
 	var has_modular_enemy: bool = false
+	var first_highlight_enemy: int = -1
+	var first_highlight_slot: int = -1
 	var living_enemies_count: int = 0
 	for en_chk: EnemyInstance in _enemies:
 		if en_chk.is_alive():
@@ -1851,6 +2140,15 @@ func _on_skill_chosen(sk: SkillData) -> void:
 			seg_btn.text = "СЕГМЕНТ [ФАЗА " + str(fbc.current_phase) + "]: " + seg.segment_name + " (" + str(seg.current_hp) + " HP) - " + col_str
 			_style_combat_button(seg_btn, &"default")
 			seg_btn.add_theme_color_override("font_color", g_col)
+			if first_highlight_enemy < 0:
+				first_highlight_enemy = e_idx
+				first_highlight_slot = -1
+			seg_btn.focus_entered.connect(func() -> void:
+				_set_highlighted_target(e_idx, -1)
+			)
+			seg_btn.mouse_entered.connect(func() -> void:
+				_set_highlighted_target(e_idx, -1)
+			)
 			seg_btn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
 				_selected_enemy_index = e_idx
@@ -1899,6 +2197,15 @@ func _on_skill_chosen(sk: SkillData) -> void:
 					elif slot == PartData.PartSlot.LEGS:
 						p_btn.tooltip_text = "ШАССИ: Отстрел снижает скорость и инициативу на 70%!"
 					_style_combat_button(p_btn, &"default")
+					if first_highlight_enemy < 0:
+						first_highlight_enemy = e_idx
+						first_highlight_slot = int(slot)
+					p_btn.focus_entered.connect(func() -> void:
+						_set_highlighted_target(e_idx, int(slot))
+					)
+					p_btn.mouse_entered.connect(func() -> void:
+						_set_highlighted_target(e_idx, int(slot))
+					)
 					p_btn.pressed.connect(func() -> void:
 						AudioManager.play_sfx("ui_click")
 						_selected_enemy_index = e_idx
@@ -1914,6 +2221,15 @@ func _on_skill_chosen(sk: SkillData) -> void:
 			e_btn.text = mob_prefix + en.data.enemy_name + " (HP: " + str(en.current_hp) + "/" + str(en.data.max_hp) + ")"
 			e_btn.add_theme_font_size_override("font_size", 9)
 			_style_combat_button(e_btn, &"default")
+			if first_highlight_enemy < 0:
+				first_highlight_enemy = e_idx
+				first_highlight_slot = -1
+			e_btn.focus_entered.connect(func() -> void:
+				_set_highlighted_target(e_idx, -1)
+			)
+			e_btn.mouse_entered.connect(func() -> void:
+				_set_highlighted_target(e_idx, -1)
+			)
 			e_btn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
 				_selected_enemy_index = e_idx
@@ -1928,6 +2244,12 @@ func _on_skill_chosen(sk: SkillData) -> void:
 	back_btn.text = "◀ Назад к навыкам [B / ESC]"
 	back_btn.add_theme_font_size_override("font_size", 9)
 	_style_combat_button(back_btn, &"back")
+	back_btn.focus_entered.connect(func() -> void:
+		_clear_highlighted_target()
+	)
+	back_btn.mouse_entered.connect(func() -> void:
+		_clear_highlighted_target()
+	)
 	back_btn.pressed.connect(func() -> void:
 		_begin_player_turn(_active_cat_index)
 	)
@@ -1943,6 +2265,8 @@ func _on_skill_chosen(sk: SkillData) -> void:
 
 	_link_button_focus_neighbors(target_buttons)
 	_focus_first_target_button()
+	if first_highlight_enemy >= 0:
+		_set_highlighted_target(first_highlight_enemy, first_highlight_slot)
 	call_deferred("_reclaim_combat_menu_focus")
 
 	if has_modular_enemy:
@@ -2157,6 +2481,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _start_player_qte() -> void:
 	_action_box.visible = false
 	_target_box.visible = false
+	_clear_highlighted_target()
+	_refresh_combat_outlines()
 	if _selected_skill.qte_profile == SkillData.QTEProfile.NONE:
 		_on_qte_completed(1.0, "АВТО", 5)
 		return
@@ -2194,6 +2520,13 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 	var alive_party_ids: Array[StringName] = _get_alive_party_ids()
 	var log_parts: PackedStringArray = PackedStringArray()
 	log_parts.append(cat.display_name + " -> " + sk.skill_name + " [" + rating_label + "]")
+
+	var attacker_pos: Vector2 = Vector2(112, 148)
+	if was_fusion_turn and _pyramid_sprite != null:
+		attacker_pos = _pyramid_sprite.position
+	elif _active_cat_index >= 0 and _active_cat_index < _cat_rigs.size():
+		attacker_pos = (_cat_rigs[_active_cat_index]["root"] as Node2D).position
+	var beam_col: Color = Color(1.0, 0.9, 0.3, 0.98) if is_crit_sync else Color(0.35, 0.96, 1.0, 0.95)
 
 	if sk.target_type == SkillData.TargetType.ALL_ALLIES or sk.target_type == SkillData.TargetType.SELF:
 		AudioManager.play_sfx("heal")
@@ -2240,6 +2573,8 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_ej: Dictionary = _enemy_rigs[e_idx]
 					var epos_ej: Vector2 = (erig_ej["root"] as Node2D).position
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos_ej, beam_col, is_crit_sync)
+					_play_rig_glitch(erig_ej, 0.95, 0.45)
 					spawn_damage_number(epos_ej, alert_text_aoe, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(7.0, 0.35)
 				var rej_reason_aoe: String = String(res.get("ejection_reason", "Музыка слишком слабая. Прослушивание не пройдено!"))
@@ -2265,6 +2600,8 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_imm: Dictionary = _enemy_rigs[e_idx]
 					var epos_imm: Vector2 = (erig_imm["root"] as Node2D).position
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos_imm, beam_col, is_crit_sync)
+					_play_rig_glitch(erig_imm, 0.95, 0.45)
 					spawn_damage_number(epos_imm, alert_imm, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(4.0, 0.2)
 				log_parts.append(en.data.enemy_name + ": 0 УРОНА! МУЗЫКА СЛИШКОМ СЛАБАЯ!")
@@ -2276,11 +2613,13 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_play_rig_hurt(erig, 5.0, PartData.PartSlot.BODY)
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
+					_play_rig_hurt(erig, 5.0, PartData.PartSlot.BODY, is_crit_sync)
 					spawn_damage_number(epos, ("КРИТ! -" if is_crit_sync else "-") + str(dealt_dmg), Color(1.0, 0.9, 0.25) if is_crit_sync else Color(1.0, 0.35, 0.35), is_crit_sync)
 					_emit_spark_burst(epos, 16 if is_crit_sync else 8)
 					if bool(res.get("gate_blocked", false)):
 						AudioManager.play_sfx(String(res.get("sfx", "dissonance")))
+						_play_rig_glitch(erig, 0.85, 0.4)
 						spawn_damage_number(epos + Vector2(0, -14), String(res.get("floating_text", "ТРЕБУЕТСЯ СЛИЯНИЕ!")), Color(1.0, 0.55, 0.25), true)
 					elif bool(res.get("phase_transition", false)):
 						AudioManager.play_sfx("part_break")
@@ -2333,6 +2672,8 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
+					_play_rig_glitch(erig, 0.95, 0.45)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(7.0, 0.35)
 				var rej_reason: String = String(hit_res.get("ejection_reason", "Музыка слишком слабая. Прослушивание не пройдено!"))
@@ -2359,6 +2700,8 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
+					_play_rig_glitch(erig, 0.95, 0.45)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(4.0, 0.2)
 				log_parts.append(target_en.data.enemy_name + ": 0 УРОНА! МУЗЫКА СЛИШКОМ СЛАБАЯ!")
@@ -2372,13 +2715,15 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_play_rig_hurt(erig, 6.0, hit_res["slot"] as PartData.PartSlot)
+					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_hit)
+					_play_rig_hurt(erig, 6.0, hit_res["slot"] as PartData.PartSlot, is_crit_hit)
 					var d_text: String = ("КРИТ! -" if is_crit_hit else "-") + str(dealt_dmg)
 					var d_col: Color = Color(1.0, 0.9, 0.25) if is_crit_hit else Color(1.0, 0.35, 0.35)
 					spawn_damage_number(epos, d_text, d_col, is_crit_hit)
 					_emit_spark_burst(epos, 16 if is_crit_hit else 9)
 					if bool(hit_res.get("gate_blocked", false)):
 						AudioManager.play_sfx(String(hit_res.get("sfx", "dissonance")))
+						_play_rig_glitch(erig, 0.85, 0.4)
 						spawn_damage_number(epos + Vector2(0, -14), String(hit_res.get("floating_text", "ТРЕБУЕТСЯ СЛИЯНИЕ!")), Color(1.0, 0.55, 0.25), true)
 					elif bool(hit_res.get("phase_transition", false)):
 						AudioManager.play_sfx("part_break")
@@ -2462,6 +2807,29 @@ func _begin_enemy_turn(enemy_index: int) -> void:
 		_is_cat_in_active_fusion(defender)
 		or (_fusion_controller != null and _fusion_controller.current_tier == CombatFusionController.FusionTier.ROBO_CATDOG_DONKEY)
 	)
+	if enemy_index >= 0 and enemy_index < _enemy_rigs.size():
+		var atk_erig: Dictionary = _enemy_rigs[enemy_index]
+		var atk_epos: Vector2 = (atk_erig["root"] as Node2D).position
+		var def_pos: Vector2 = (
+			(_pyramid_sprite.position if _pyramid_sprite != null else Vector2(112, 148))
+			if target_is_totem
+			else (
+				(_cat_rigs[_defending_cat_index]["root"] as Node2D).position
+				if _defending_cat_index < _cat_rigs.size()
+				else Vector2(112, 148)
+			)
+		)
+		_spawn_additive_laser_beam(atk_epos + Vector2(-14, -4), def_pos, Color(1.0, 0.32, 0.42, 0.92), false)
+		var is_sat_enemy: bool = (
+			en.data != null
+			and (
+				en.data.enemy_id == &"boss_satellite"
+				or en.data.enemy_id == &"boss_censor"
+				or en.data.sprite_prefix == "boss_satellite"
+			)
+		)
+		if is_sat_enemy:
+			_play_rig_glitch(atk_erig, 0.82, 0.5)
 	var target_title: String = (
 		(CombatFusionController.get_tier_title(_fusion_controller.current_tier) if (_fusion_controller != null and _fusion_controller.is_active()) else "ПИРАМИДА БРЕМЕНА")
 		if target_is_totem
@@ -2632,6 +3000,8 @@ func _handle_victory() -> void:
 		_deactivate_bremen_pyramid()
 	SaveManager.clear_battle_checkpoint()
 	_fsm.transition_to(CombatFSM.State.VICTORY)
+	_clear_highlighted_target()
+	_refresh_combat_outlines()
 	_action_box.visible = false
 	_target_box.visible = false
 
@@ -3080,6 +3450,8 @@ func _handle_victory() -> void:
 func _handle_defeat() -> void:
 	SaveManager.clear_battle_checkpoint()
 	_fsm.transition_to(CombatFSM.State.DEFEAT)
+	_clear_highlighted_target()
+	_refresh_combat_outlines()
 	_action_box.visible = false
 	_target_box.visible = false
 

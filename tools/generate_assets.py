@@ -2640,12 +2640,77 @@ def generate_audio() -> None:
     write_wav(os.path.join(theme_dir, "theme_boss_sector3.wav"), boss3_track, sr)
 
 
+def generate_vfx_glows() -> None:
+    """Generates white-alpha additive halo & beam textures in assets/sprites/vfx/ for BLEND_MODE_ADD tinting."""
+    vfx_dir = os.path.join(ROOT, "sprites", "vfx")
+    ensure_dir(vfx_dir)
+
+    def _make_radial(size: int, power: float, core_boost: float) -> Image.Image:
+        img = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+        half = (size - 1) * 0.5
+        max_r = size * 0.5
+        for y in range(size):
+            for x in range(size):
+                dx = (x - half) / max_r
+                dy = (y - half) / max_r
+                dist = math.sqrt(dx * dx + dy * dy)
+                if dist >= 1.0:
+                    continue
+                falloff = math.pow(1.0 - dist, power)
+                core = math.pow(max(0.0, 1.0 - dist * 2.2), 2.0) * core_boost
+                alpha = int(round(min(1.0, falloff + core) * 255.0))
+                if alpha > 0:
+                    img.putpixel((x, y), (255, 255, 255, alpha))
+        return img
+
+    # 1. glow_small.png (16x16) for mech eyes and small projectiles
+    _make_radial(16, 2.2, 0.35).save(os.path.join(vfx_dir, "glow_small.png"))
+
+    # 2. glow_orb.png (32x32) for orbs, bombs, muzzle flashes, and impact flares
+    _make_radial(32, 2.0, 0.30).save(os.path.join(vfx_dir, "glow_orb.png"))
+
+    # 3. glow_beam.png (48x16) elongated horizontal beam for lasers and pulse shots
+    beam = Image.new("RGBA", (48, 16), (255, 255, 255, 0))
+    cx_b = (48 - 1) * 0.5
+    cy_b = (16 - 1) * 0.5
+    for y in range(16):
+        for x in range(48):
+            dx = (x - cx_b) / 23.0
+            dy = (y - cy_b) / 7.5
+            dist = math.sqrt(dx * dx + dy * dy)
+            if dist >= 1.0:
+                continue
+            falloff = math.pow(1.0 - dist, 2.0)
+            ridge = max(0.0, 1.0 - abs(dy) * 2.4) * max(0.0, 1.0 - abs(dx) * 0.8) * 0.45
+            alpha = int(round(min(1.0, falloff + ridge) * 255.0))
+            if alpha > 0:
+                beam.putpixel((x, y), (255, 255, 255, alpha))
+    beam.save(os.path.join(vfx_dir, "glow_beam.png"))
+
+    # 4. glow_beacon.png (64x64) radial halo + subtle cross-flare rays for the Bremen-4 radio tower
+    beacon = _make_radial(64, 2.1, 0.25)
+    c_b = (64 - 1) * 0.5
+    for y in range(64):
+        for x in range(64):
+            dx = abs(x - c_b) / 31.0
+            dy = abs(y - c_b) / 31.0
+            if dx >= 1.0 or dy >= 1.0:
+                continue
+            h_ray = math.pow(max(0.0, 1.0 - dx), 1.8) * math.pow(max(0.0, 1.0 - dy * 8.0), 2.0) * 0.42
+            v_ray = math.pow(max(0.0, 1.0 - dy), 1.8) * math.pow(max(0.0, 1.0 - dx * 8.0), 2.0) * 0.42
+            ray_a = int(round(min(0.45, h_ray + v_ray) * 255.0))
+            if ray_a > 0:
+                _, _, _, cur_a = beacon.getpixel((x, y))
+                beacon.putpixel((x, y), (255, 255, 255, min(255, max(cur_a, ray_a))))
+    beacon.save(os.path.join(vfx_dir, "glow_beacon.png"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate Xenocats pixel-art sprites and WAV audio.")
     parser.add_argument(
         "--only",
         default="all",
-        help="Comma-separated sections to run (cats,portraits,enemies,ui,backgrounds,story,audio) or 'all'.",
+        help="Comma-separated sections to run (cats,portraits,enemies,ui,vfx,backgrounds,story,audio) or 'all'.",
     )
     args = parser.parse_args()
     targets = {item.strip().lower() for item in args.only.split(",") if item.strip()}
@@ -2659,6 +2724,8 @@ if __name__ == "__main__":
         generate_enemies()
     if run_all or "ui" in targets:
         generate_ui_and_dodge()
+    if run_all or "vfx" in targets or "ui" in targets:
+        generate_vfx_glows()
     if run_all or "backgrounds" in targets:
         generate_backgrounds()
     if run_all or "story" in targets:

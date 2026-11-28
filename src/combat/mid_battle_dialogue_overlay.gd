@@ -14,6 +14,8 @@ var _choices: Array[Dictionary] = []
 var _line_cursor: int = 0
 var _previous_paused: bool = false
 var _closing: bool = false
+var _portrait_glitch_active: bool = false
+var _glitch_time: float = 0.0
 
 var _panel: PanelContainer = null
 var _header_label: Label = null
@@ -212,7 +214,9 @@ func _render_dialogue_state() -> void:
 			_portrait_rect.texture = load("res://assets/sprites/portraits/" + cid + "_normal.png") as Texture2D
 
 		_speaker_label.text = String(SPEAKER_NAMES.get(cid, cid.to_upper())) + " [" + mood.to_upper() + "]"
-		_dialogue_text.text = String(item["text"])
+		var text_str: String = String(item["text"])
+		_dialogue_text.text = text_str
+		_update_portrait_glitch(mood, text_str)
 
 		# Если есть следующие реплики в текущем блоке
 		if _line_cursor < _lines.size() - 1:
@@ -265,6 +269,35 @@ func _render_dialogue_state() -> void:
 	_style_dialogue_button(_continue_btn)
 	_continue_btn.grab_focus()
 	call_deferred("_reclaim_choice_focus")
+
+
+func _update_portrait_glitch(mood: String, text_str: String) -> void:
+	var is_glitch_mood: bool = (mood == "glitch")
+	var is_fourth_wall: bool = (
+		text_str.contains("монитора")
+		or text_str.contains("игрок")
+		or text_str.contains("контору")
+		or (timeline_path.contains("first_fusion") and is_showing_choices())
+	)
+	if is_glitch_mood or is_fourth_wall:
+		if _portrait_rect != null:
+			var gmat: ShaderMaterial = ShaderLibrary.create_glitch_material(0.82 if is_glitch_mood else 0.58)
+			gmat.set_shader_parameter(&"time_override", _glitch_time)
+			_portrait_rect.material = gmat
+		_portrait_glitch_active = true
+	else:
+		if _portrait_rect != null:
+			_portrait_rect.material = null
+		_portrait_glitch_active = false
+
+
+func _process(delta: float) -> void:
+	if not _portrait_glitch_active or _portrait_rect == null:
+		return
+	_glitch_time += delta
+	var mat: ShaderMaterial = _portrait_rect.material as ShaderMaterial
+	if mat != null:
+		mat.set_shader_parameter(&"time_override", _glitch_time)
 
 func _link_button_focus_neighbors(buttons: Array[Button]) -> void:
 	if buttons.is_empty():
