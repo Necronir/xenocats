@@ -64,6 +64,22 @@ var _shake_paused_by_hitstop: bool = false
 var _highlighted_enemy_index: int = -1
 var _highlighted_part_slot: int = -1
 var _highlight_all_enemies: bool = false
+var _fusion_docking_active: bool = false
+var _fusion_docking_converging: bool = false
+var _fusion_docking_tween: Tween = null
+var _fusion_docking_vfx: Node2D = null
+var _active_turn_ring: Node2D = null
+var _active_turn_ring_outer: Sprite2D = null
+var _active_turn_ring_inner: Sprite2D = null
+var _active_turn_ring_base_scale: Vector2 = Vector2.ONE
+var _target_reticle: Node2D = null
+var _reticle_brackets: Array[Sprite2D] = []
+var _reticle_ring: Sprite2D = null
+var _reticle_label: Label = null
+var _reticle_half_size: Vector2 = Vector2(18, 16)
+var _reticle_base_color: Color = Color(1.0, 0.35, 0.28, 1.0)
+var _aoe_reticles: Array[Node2D] = []
+var _sprite_bounds_cache: Dictionary = {}
 var mid_battle_dialogue_enabled: bool = true
 var _mid_battle_dialogue: MidBattleDialogueOverlay = null
 var _force_headless_mid_battle_dialogue: bool = false
@@ -102,6 +118,7 @@ func can_pause() -> bool:
 
 func _exit_tree() -> void:
 	_end_hitstop()
+	complete_fusion_docking_immediately(false)
 	if SaveManager.settings != null and SaveManager.settings.changed.is_connected(_sync_dev_visibility):
 		SaveManager.settings.changed.disconnect(_sync_dev_visibility)
 	if _shake_tween != null and _shake_tween.is_valid():
@@ -179,6 +196,7 @@ func _build_visual_hierarchy() -> void:
 	_vfx_layer.z_index = 25
 	_vfx_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(_vfx_layer)
+	_build_target_reticle()
 
 	# 3. Верхняя информационная панель (Очередь ходов + Шкала Гармонии + Меню разработчика)
 	var top_panel: PanelContainer = _make_styled_panel(Rect2(6, 4, 628, 28))
@@ -621,6 +639,9 @@ func _process(delta: float) -> void:
 	_idle_time += delta
 	_update_rig_idle_animations()
 	_update_broken_part_arcs(delta)
+	_update_active_turn_ring_animation()
+	_update_target_reticle_animation()
+	_update_final_boss_aura_animations()
 
 func trigger_hitstop(duration_sec: float = 0.05) -> void:
 	var clamped: float = clampf(duration_sec, 0.04, 0.06)
@@ -1038,7 +1059,12 @@ func _play_rig_glitch(rig: Dictionary, peak_intensity: float = 0.85, duration: f
 			_play_sprite_glitch(spr, peak_intensity, duration)
 
 
-func _apply_outline_to_sprite(spr: Sprite2D, active: bool, col: Color = Color(1.0, 0.92, 0.35, 1.0)) -> void:
+func _apply_outline_to_sprite(
+	spr: Sprite2D,
+	active: bool,
+	col: Color = Color(1.0, 0.92, 0.35, 1.0),
+	outline_width: float = 1.0
+) -> void:
 	if spr == null or not is_instance_valid(spr):
 		return
 	if spr.has_meta(&"_transient_fx_active") and bool(spr.get_meta(&"_transient_fx_active")):
@@ -1047,9 +1073,10 @@ func _apply_outline_to_sprite(spr: Sprite2D, active: bool, col: Color = Color(1.
 		var existing: ShaderMaterial = spr.material as ShaderMaterial
 		if existing != null and existing.shader == ShaderLibrary.get_outline_shader():
 			existing.set_shader_parameter(&"outline_color", col)
+			existing.set_shader_parameter(&"outline_width", outline_width)
 			existing.set_shader_parameter(&"enabled", 1.0)
 		else:
-			spr.material = ShaderLibrary.create_outline_material(col, 1.0, 4.5)
+			spr.material = ShaderLibrary.create_outline_material(col, outline_width, 4.5)
 	else:
 		var existing: ShaderMaterial = spr.material as ShaderMaterial
 		if existing != null and existing.shader == ShaderLibrary.get_outline_shader():
@@ -1102,7 +1129,7 @@ func _refresh_combat_outlines() -> void:
 	var pyramid_highlight: bool = false
 	var pyramid_col: Color = Color(1.0, 0.92, 0.32, 1.0)
 
-	if _pyramid_active:
+	if _pyramid_active and not _fusion_docking_converging:
 		if is_player_turn and active_cat != null and (_is_cat_in_active_fusion(active_cat) or _fusion_just_activated):
 			pyramid_highlight = true
 			pyramid_col = Color(1.0, 0.92, 0.32, 1.0)
@@ -1119,7 +1146,7 @@ func _refresh_combat_outlines() -> void:
 		var cat: CatMechInstance = _party[i] if i < _party.size() else null
 		var active_hl: bool = false
 		var hl_col: Color = Color(1.0, 0.92, 0.32, 1.0)
-		if cat != null and cat.is_alive() and not (_pyramid_active and _is_cat_in_active_fusion(cat)):
+		if cat != null and cat.is_alive() and (not (_pyramid_active and _is_cat_in_active_fusion(cat)) or _fusion_docking_converging):
 			if is_player_turn and i == _active_cat_index:
 				active_hl = true
 				hl_col = Color(1.0, 0.92, 0.32, 1.0)
@@ -1151,16 +1178,16 @@ func _refresh_combat_outlines() -> void:
 			if en.final_boss_controller != null:
 				var fseg: BossColoredSegment = en.final_boss_controller.get_current_segment()
 				var seg_col: Color = BossColoredSegment.color_to_godot_color(fseg.affinity_color) if fseg != null else Color(1.0, 0.35, 0.28, 1.0)
-				_apply_outline_to_sprite(b_spr, true, seg_col)
-				_apply_outline_to_sprite(a_spr, true, seg_col)
-				_apply_outline_to_sprite(l_spr, true, seg_col)
+				_apply_outline_to_sprite(b_spr, true, seg_col, 1.5)
+				_apply_outline_to_sprite(a_spr, true, seg_col, 1.5)
+				_apply_outline_to_sprite(l_spr, true, seg_col, 1.5)
 			elif en.is_modular() and _highlighted_part_slot >= 0:
 				var body_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.BODY))
 				var arms_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.ARMS))
 				var legs_on: bool = (_highlighted_part_slot == int(PartData.PartSlot.LEGS))
-				_apply_outline_to_sprite(b_spr, body_on, Color(1.0, 0.32, 0.28, 1.0))
-				_apply_outline_to_sprite(a_spr, arms_on, Color(1.0, 0.78, 0.24, 1.0))
-				_apply_outline_to_sprite(l_spr, legs_on, Color(0.42, 1.0, 0.48, 1.0))
+				_apply_outline_to_sprite(b_spr, body_on, Color(1.0, 0.32, 0.28, 1.0), 1.5)
+				_apply_outline_to_sprite(a_spr, arms_on, Color(1.0, 0.78, 0.24, 1.0), 1.5)
+				_apply_outline_to_sprite(l_spr, legs_on, Color(0.42, 1.0, 0.48, 1.0), 1.5)
 			else:
 				_apply_outline_to_sprite(b_spr, true, Color(1.0, 0.35, 0.28, 1.0))
 				_apply_outline_to_sprite(a_spr, true, Color(1.0, 0.35, 0.28, 1.0))
@@ -1174,6 +1201,301 @@ func _refresh_combat_outlines() -> void:
 			_apply_outline_to_sprite(b_spr, false)
 			_apply_outline_to_sprite(a_spr, false)
 			_apply_outline_to_sprite(l_spr, false)
+
+	_refresh_active_turn_ring()
+	_refresh_target_reticle()
+
+
+func _build_target_reticle() -> void:
+	if _vfx_layer == null:
+		return
+	if _target_reticle != null and is_instance_valid(_target_reticle):
+		_target_reticle.queue_free()
+	_reticle_brackets.clear()
+
+	_target_reticle = Node2D.new()
+	_target_reticle.name = "TargetReticle"
+	_target_reticle.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_target_reticle.z_index = 30
+	_target_reticle.visible = false
+	_vfx_layer.add_child(_target_reticle)
+
+	var bracket_tex: Texture2D = CombatVFX.get_reticle_bracket_texture()
+	var add_mat: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+	var rots: Array[float] = [0.0, PI * 0.5, PI, -PI * 0.5]
+	for b_i: int in range(4):
+		var br: Sprite2D = Sprite2D.new()
+		br.name = "Bracket_" + str(b_i)
+		br.process_mode = Node.PROCESS_MODE_PAUSABLE
+		br.material = add_mat
+		br.texture = bracket_tex
+		br.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		br.rotation = rots[b_i]
+		_target_reticle.add_child(br)
+		_reticle_brackets.append(br)
+
+	_reticle_ring = Sprite2D.new()
+	_reticle_ring.name = "ReticleRing"
+	_reticle_ring.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_reticle_ring.material = add_mat
+	_reticle_ring.texture = CombatVFX.get_ring_texture()
+	_reticle_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_reticle_ring.scale = Vector2(0.55, 0.55)
+	_target_reticle.add_child(_reticle_ring)
+
+	_reticle_label = Label.new()
+	_reticle_label.name = "PartTagLabel"
+	_reticle_label.custom_minimum_size = Vector2(110, 14)
+	_reticle_label.position = Vector2(-55, -28)
+	_reticle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reticle_label.add_theme_font_size_override("font_size", 8)
+	_reticle_label.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 1.0))
+	_reticle_label.add_theme_constant_override("outline_size", 2)
+	_target_reticle.add_child(_reticle_label)
+
+
+func _clear_aoe_reticles() -> void:
+	for ret_node: Node2D in _aoe_reticles:
+		if ret_node != null and is_instance_valid(ret_node):
+			ret_node.queue_free()
+	_aoe_reticles.clear()
+
+
+func _get_sprite_opaque_rect_info(spr: Sprite2D) -> Dictionary:
+	var fallback: Dictionary = {
+		"center_offset": Vector2.ZERO,
+		"half_size": Vector2(18.0, 16.0)
+	}
+	if spr == null or spr.texture == null:
+		return fallback
+	var tex: Texture2D = spr.texture
+	var cache_key: String = tex.resource_path
+	if cache_key == "":
+		cache_key = str(tex.get_rid().get_id())
+	if _sprite_bounds_cache.has(cache_key):
+		return _sprite_bounds_cache[cache_key] as Dictionary
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		_sprite_bounds_cache[cache_key] = fallback
+		return fallback
+	var used: Rect2i = img.get_used_rect()
+	if used.size.x <= 0 or used.size.y <= 0:
+		_sprite_bounds_cache[cache_key] = fallback
+		return fallback
+	var tex_w: float = float(tex.get_width())
+	var tex_h: float = float(tex.get_height())
+	var used_center: Vector2 = Vector2(float(used.position.x) + float(used.size.x) * 0.5, float(used.position.y) + float(used.size.y) * 0.5)
+	var tex_center: Vector2 = Vector2(tex_w * 0.5, tex_h * 0.5)
+	var center_off: Vector2 = used_center - tex_center
+	var half_sz: Vector2 = Vector2(
+		clampf(float(used.size.x) * 0.5, 12.0, 34.0),
+		clampf(float(used.size.y) * 0.5, 10.0, 32.0)
+	)
+	var info: Dictionary = {
+		"center_offset": center_off,
+		"half_size": half_sz
+	}
+	_sprite_bounds_cache[cache_key] = info
+	return info
+
+
+func _get_rig_part_visual_target(rig: Dictionary, slot: int) -> Dictionary:
+	var root: Node2D = rig.get("root", null) as Node2D
+	var root_pos: Vector2 = root.position if (root != null and is_instance_valid(root)) else (rig.get("base_pos", Vector2.ZERO) as Vector2)
+	var body_spr: Sprite2D = rig.get("body_spr", null) as Sprite2D
+	var body_pos: Vector2 = body_spr.position if (body_spr != null and is_instance_valid(body_spr)) else Vector2.ZERO
+
+	var target_spr: Sprite2D = body_spr
+	var local_pos: Vector2 = root_pos + body_pos
+	if slot == int(PartData.PartSlot.ARMS) and rig.get("arms_spr", null) != null:
+		target_spr = rig["arms_spr"] as Sprite2D
+		var aj: Marker2D = rig.get("arms_joint", null) as Marker2D
+		if aj != null and is_instance_valid(aj):
+			local_pos += aj.position
+		if is_instance_valid(target_spr):
+			local_pos += target_spr.position
+	elif slot == int(PartData.PartSlot.LEGS) and rig.get("legs_spr", null) != null:
+		target_spr = rig["legs_spr"] as Sprite2D
+		var lj: Marker2D = rig.get("legs_joint", null) as Marker2D
+		if lj != null and is_instance_valid(lj):
+			local_pos += lj.position
+		if is_instance_valid(target_spr):
+			local_pos += target_spr.position
+
+	var bounds: Dictionary = _get_sprite_opaque_rect_info(target_spr)
+	var c_off: Vector2 = bounds.get("center_offset", Vector2.ZERO) as Vector2
+	var half_sz: Vector2 = bounds.get("half_size", Vector2(18.0, 16.0)) as Vector2
+	return {
+		"pos": local_pos + c_off,
+		"half_size": half_sz
+	}
+
+
+func _apply_reticle_geometry(pulse_pad: float) -> void:
+	if _target_reticle == null or _reticle_brackets.size() < 4:
+		return
+	var hx: float = _reticle_half_size.x + 4.0 + pulse_pad
+	var hy: float = _reticle_half_size.y + 4.0 + pulse_pad
+	var offsets: Array[Vector2] = [
+		Vector2(-hx, -hy),
+		Vector2(hx, -hy),
+		Vector2(hx, hy),
+		Vector2(-hx, hy)
+	]
+	for b_i: int in range(4):
+		var br: Sprite2D = _reticle_brackets[b_i]
+		if br != null and is_instance_valid(br):
+			br.position = offsets[b_i]
+			br.modulate = _reticle_base_color
+	if _reticle_ring != null and is_instance_valid(_reticle_ring):
+		_reticle_ring.modulate = Color(_reticle_base_color.r, _reticle_base_color.g, _reticle_base_color.b, 0.72)
+	if _reticle_label != null and is_instance_valid(_reticle_label):
+		_reticle_label.position = Vector2(-55.0, -hy - 14.0)
+		_reticle_label.add_theme_color_override("font_color", _reticle_base_color.lerp(Color.WHITE, 0.25))
+
+
+func _refresh_active_turn_ring() -> void:
+	if _active_turn_ring == null or not is_instance_valid(_active_turn_ring):
+		return
+	var state: int = int(_fsm.current_state) if _fsm != null else -1
+	var is_player_phase: bool = (
+		state == int(CombatFSM.State.PLAYER_SELECT_ACTION)
+		or state == int(CombatFSM.State.PLAYER_SELECT_TARGET)
+		or state == int(CombatFSM.State.QTE_ATTACK_PHASE)
+		or state == int(CombatFSM.State.RESOLVE_PLAYER_DAMAGE)
+	)
+	var active_cat: CatMechInstance = (
+		_party[_active_cat_index]
+		if (_active_cat_index >= 0 and _active_cat_index < _party.size())
+		else null
+	)
+	if not is_player_phase or active_cat == null or not active_cat.is_alive():
+		_active_turn_ring.visible = false
+		return
+
+	var is_fusion_turn: bool = (
+		_pyramid_active
+		and (not _fusion_docking_converging)
+		and (_is_cat_in_active_fusion(active_cat) or _fusion_just_activated)
+	)
+	if is_fusion_turn:
+		var pyr_base: Vector2 = _pyramid_sprite.position if (_pyramid_sprite != null and is_instance_valid(_pyramid_sprite)) else Vector2(112, 148)
+		_active_turn_ring.position = Vector2(pyr_base.x, 192.0)
+		_active_turn_ring_base_scale = Vector2(1.45, 1.25)
+		_active_turn_ring.visible = true
+	elif _active_cat_index >= 0 and _active_cat_index < _cat_rigs.size():
+		var rig: Dictionary = _cat_rigs[_active_cat_index]
+		var cat_base: Vector2 = rig.get("base_pos", Vector2(112, 148)) as Vector2
+		_active_turn_ring.position = cat_base + Vector2(0.0, 23.0)
+		_active_turn_ring_base_scale = Vector2(1.0, 1.0)
+		_active_turn_ring.visible = true
+	else:
+		_active_turn_ring.visible = false
+
+
+func _update_active_turn_ring_animation() -> void:
+	if _active_turn_ring == null or not is_instance_valid(_active_turn_ring) or not _active_turn_ring.visible:
+		return
+	var wave: float = 0.5 + 0.5 * sin(_idle_time * 4.4)
+	_active_turn_ring.scale = _active_turn_ring_base_scale * (0.94 + wave * 0.14)
+	if _active_turn_ring_outer != null and is_instance_valid(_active_turn_ring_outer):
+		_active_turn_ring_outer.modulate = Color(1.0, 0.9, 0.32, 0.58 + wave * 0.34)
+	if _active_turn_ring_inner != null and is_instance_valid(_active_turn_ring_inner):
+		_active_turn_ring_inner.modulate = Color(0.35, 0.96, 1.0, 0.45 + (1.0 - wave) * 0.32)
+
+
+func _refresh_target_reticle() -> void:
+	if _target_reticle == null or not is_instance_valid(_target_reticle):
+		return
+	_clear_aoe_reticles()
+
+	if _highlight_all_enemies:
+		_target_reticle.visible = false
+		if _vfx_layer == null:
+			return
+		var aoe_col: Color = Color(1.0, 0.42, 0.24, 1.0)
+		var bracket_tex: Texture2D = CombatVFX.get_reticle_bracket_texture()
+		var add_mat: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+		var rots: Array[float] = [0.0, PI * 0.5, PI, -PI * 0.5]
+		for j: int in range(_enemies.size()):
+			if j >= _enemy_rigs.size():
+				continue
+			var en: EnemyInstance = _enemies[j]
+			if en == null or not en.is_alive():
+				continue
+			var tgt: Dictionary = _get_rig_part_visual_target(_enemy_rigs[j], int(PartData.PartSlot.BODY))
+			var hsz: Vector2 = tgt["half_size"] as Vector2
+			var aoe_node: Node2D = Node2D.new()
+			aoe_node.name = "AoeTargetReticle_" + str(j)
+			aoe_node.process_mode = Node.PROCESS_MODE_PAUSABLE
+			aoe_node.z_index = 30
+			aoe_node.position = tgt["pos"] as Vector2
+			var hx: float = hsz.x + 4.0
+			var hy: float = hsz.y + 4.0
+			var offs: Array[Vector2] = [Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy)]
+			for b_i: int in range(4):
+				var br: Sprite2D = Sprite2D.new()
+				br.process_mode = Node.PROCESS_MODE_PAUSABLE
+				br.material = add_mat
+				br.texture = bracket_tex
+				br.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				br.rotation = rots[b_i]
+				br.position = offs[b_i]
+				br.modulate = aoe_col
+				aoe_node.add_child(br)
+			_vfx_layer.add_child(aoe_node)
+			_aoe_reticles.append(aoe_node)
+		return
+
+	if _highlighted_enemy_index < 0 or _highlighted_enemy_index >= _enemies.size() or _highlighted_enemy_index >= _enemy_rigs.size():
+		_target_reticle.visible = false
+		return
+	var target_en: EnemyInstance = _enemies[_highlighted_enemy_index]
+	if target_en == null or not target_en.is_alive():
+		_target_reticle.visible = false
+		return
+
+	var target_info: Dictionary = _get_rig_part_visual_target(_enemy_rigs[_highlighted_enemy_index], _highlighted_part_slot)
+	_target_reticle.position = target_info["pos"] as Vector2
+	_reticle_half_size = target_info["half_size"] as Vector2
+
+	var tag_text: String = "ЦЕЛЬ"
+	_reticle_base_color = Color(1.0, 0.35, 0.28, 1.0)
+	if target_en.final_boss_controller != null:
+		var spec: Dictionary = target_en.final_boss_controller.get_phase_visual_spec()
+		_reticle_base_color = spec["color"] as Color
+		tag_text = "ФАЗА " + str(spec["phase"]) + ": " + String(spec["short_tag"])
+	elif target_en.is_modular() and _highlighted_part_slot >= 0:
+		match _highlighted_part_slot:
+			int(PartData.PartSlot.BODY):
+				_reticle_base_color = Color(1.0, 0.32, 0.28, 1.0)
+				tag_text = "КОРПУС"
+			int(PartData.PartSlot.ARMS):
+				_reticle_base_color = Color(1.0, 0.78, 0.24, 1.0)
+				tag_text = "ОРУЖИЕ"
+			int(PartData.PartSlot.LEGS):
+				_reticle_base_color = Color(0.42, 1.0, 0.48, 1.0)
+				tag_text = "ШАССИ"
+
+	if _reticle_label != null and is_instance_valid(_reticle_label):
+		_reticle_label.text = tag_text
+	_target_reticle.visible = true
+	_apply_reticle_geometry(0.0)
+
+
+func _update_target_reticle_animation() -> void:
+	if _target_reticle != null and is_instance_valid(_target_reticle) and _target_reticle.visible:
+		if _highlighted_enemy_index >= 0 and _highlighted_enemy_index < _enemy_rigs.size():
+			var live_tgt: Dictionary = _get_rig_part_visual_target(_enemy_rigs[_highlighted_enemy_index], _highlighted_part_slot)
+			_target_reticle.position = live_tgt["pos"] as Vector2
+		var pulse_pad: float = sin(_idle_time * 7.0) * 2.5
+		_apply_reticle_geometry(pulse_pad)
+		if _reticle_ring != null and is_instance_valid(_reticle_ring):
+			_reticle_ring.rotation = _idle_time * 2.2
+	for aoe_n: Node2D in _aoe_reticles:
+		if aoe_n != null and is_instance_valid(aoe_n):
+			var sc: float = 1.0 + sin(_idle_time * 6.5) * 0.08
+			aoe_n.scale = Vector2(sc, sc)
 
 
 func _spawn_additive_laser_beam(
@@ -1230,6 +1552,34 @@ func _spawn_cat_rigs() -> void:
 	for child: Node in _cats_stage.get_children():
 		child.queue_free()
 	_cat_rigs.clear()
+
+	_active_turn_ring = Node2D.new()
+	_active_turn_ring.name = "ActiveTurnGroundRing"
+	_active_turn_ring.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_active_turn_ring.z_index = -1
+	_active_turn_ring.visible = false
+	_cats_stage.add_child(_active_turn_ring)
+
+	var ring_tex: Texture2D = CombatVFX.get_ground_ring_texture()
+	var ring_mat: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+	_active_turn_ring_outer = Sprite2D.new()
+	_active_turn_ring_outer.name = "OuterRing"
+	_active_turn_ring_outer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_active_turn_ring_outer.material = ring_mat
+	_active_turn_ring_outer.texture = ring_tex
+	_active_turn_ring_outer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_active_turn_ring_outer.modulate = Color(1.0, 0.9, 0.32, 0.9)
+	_active_turn_ring.add_child(_active_turn_ring_outer)
+
+	_active_turn_ring_inner = Sprite2D.new()
+	_active_turn_ring_inner.name = "InnerRing"
+	_active_turn_ring_inner.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_active_turn_ring_inner.material = ring_mat
+	_active_turn_ring_inner.texture = ring_tex
+	_active_turn_ring_inner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_active_turn_ring_inner.scale = Vector2(0.72, 0.72)
+	_active_turn_ring_inner.modulate = Color(0.35, 0.96, 1.0, 0.7)
+	_active_turn_ring.add_child(_active_turn_ring_inner)
 
 	var positions: Array[Vector2] = [
 		Vector2(62, 118),
@@ -1514,6 +1864,10 @@ func _spawn_enemy_rigs() -> void:
 		info_lbl.add_theme_font_size_override("font_size", 8)
 		root.add_child(info_lbl)
 
+		var boss_aura_dict: Dictionary = {}
+		if en.final_boss_controller != null:
+			boss_aura_dict = _build_final_boss_aura(root, en.final_boss_controller)
+
 		_enemy_rigs.append({
 			"root": root,
 			"base_pos": positions[i % positions.size()],
@@ -1538,8 +1892,250 @@ func _spawn_enemy_rigs() -> void:
 			"legs_smoke": legs_smoke,
 			"legs_sparks": legs_sparks,
 			"eye_glows": en_eye_glows,
+			"boss_aura": boss_aura_dict,
 			"label": info_lbl
 		})
+		if en.final_boss_controller != null:
+			_sync_final_boss_phase_visuals(i)
+
+
+func _build_final_boss_aura(root: Node2D, fbc: FinalBossController) -> Dictionary:
+	var spec: Dictionary = fbc.get_phase_visual_spec()
+	var phase_col: Color = spec["color"] as Color
+	var add_mat: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+
+	var aura_root: Node2D = Node2D.new()
+	aura_root.name = "FinalBossPhaseAura"
+	aura_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	root.add_child(aura_root)
+
+	var aura_glow: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEACON_TEX_PATH,
+		Color(phase_col.r, phase_col.g, phase_col.b, 0.52),
+		Vector2.ZERO,
+		Vector2(1.55, 1.55),
+		"AuraGlow"
+	)
+	aura_glow.process_mode = Node.PROCESS_MODE_PAUSABLE
+	aura_glow.z_index = -1
+	aura_root.add_child(aura_glow)
+
+	var shield_bubble: Sprite2D = Sprite2D.new()
+	shield_bubble.name = "ShieldBubble"
+	shield_bubble.process_mode = Node.PROCESS_MODE_PAUSABLE
+	shield_bubble.material = add_mat
+	shield_bubble.texture = CombatVFX.get_boss_shield_texture()
+	shield_bubble.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	shield_bubble.modulate = Color(phase_col.r, phase_col.g, phase_col.b, 0.65)
+	shield_bubble.z_index = 6
+	aura_root.add_child(shield_bubble)
+
+	var shield_ring: Sprite2D = Sprite2D.new()
+	shield_ring.name = "ShieldOrbitRing"
+	shield_ring.process_mode = Node.PROCESS_MODE_PAUSABLE
+	shield_ring.material = add_mat
+	shield_ring.texture = CombatVFX.get_ring_texture()
+	shield_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	shield_ring.scale = Vector2(2.6, 2.6)
+	shield_ring.modulate = Color(phase_col.r, phase_col.g, phase_col.b, 0.55)
+	shield_ring.z_index = 5
+	aura_root.add_child(shield_ring)
+
+	var orb_positions: Array[Vector2] = [
+		Vector2(-44, -24),
+		Vector2(-42, 22),
+		Vector2(44, -24),
+		Vector2(42, 22)
+	]
+	var orb_colors: Array[Color] = [
+		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.BLUE),
+		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.RED),
+		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.YELLOW),
+		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.GREEN)
+	]
+	var orbs: Array[Sprite2D] = []
+	for p_i: int in range(4):
+		var orb: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+			ShaderLibrary.GLOW_SMALL_TEX_PATH,
+			orb_colors[p_i],
+			orb_positions[p_i],
+			Vector2(0.85, 0.85),
+			"ResonatorOrb_" + str(p_i + 1)
+		)
+		orb.process_mode = Node.PROCESS_MODE_PAUSABLE
+		orb.z_index = 7
+		aura_root.add_child(orb)
+		orbs.append(orb)
+
+	return {
+		"aura_root": aura_root,
+		"aura_glow": aura_glow,
+		"shield_bubble": shield_bubble,
+		"shield_ring": shield_ring,
+		"orbs": orbs,
+		"orb_base_positions": orb_positions,
+		"orb_colors": orb_colors
+	}
+
+
+func _sync_final_boss_phase_visuals(enemy_idx: int) -> void:
+	if enemy_idx < 0 or enemy_idx >= _enemies.size() or enemy_idx >= _enemy_rigs.size():
+		return
+	var en: EnemyInstance = _enemies[enemy_idx]
+	if en == null or en.final_boss_controller == null:
+		return
+	var erig: Dictionary = _enemy_rigs[enemy_idx]
+	var aura: Dictionary = erig.get("boss_aura", {}) as Dictionary
+	if aura.is_empty():
+		return
+
+	var spec: Dictionary = en.final_boss_controller.get_phase_visual_spec()
+	var cur_phase: int = int(spec["phase"])
+	var phase_col: Color = spec["color"] as Color
+	var accent_col: Color = spec["accent_color"] as Color
+	var shield_on: bool = bool(spec["shield_active"]) and en.is_alive()
+
+	var aura_glow: Sprite2D = aura.get("aura_glow", null) as Sprite2D
+	if aura_glow != null and is_instance_valid(aura_glow):
+		aura_glow.visible = en.is_alive()
+		aura_glow.modulate = Color(phase_col.r, phase_col.g, phase_col.b, 0.56)
+
+	var shield_bubble: Sprite2D = aura.get("shield_bubble", null) as Sprite2D
+	if shield_bubble != null and is_instance_valid(shield_bubble):
+		shield_bubble.visible = shield_on
+		shield_bubble.modulate = Color(phase_col.r, phase_col.g, phase_col.b, 0.68)
+
+	var shield_ring: Sprite2D = aura.get("shield_ring", null) as Sprite2D
+	if shield_ring != null and is_instance_valid(shield_ring):
+		shield_ring.visible = shield_on
+		shield_ring.modulate = Color(accent_col.r, accent_col.g, accent_col.b, 0.58)
+
+	var eye_glows: Array = erig.get("eye_glows", []) as Array
+	for eg: Variant in eye_glows:
+		if eg is Sprite2D and is_instance_valid(eg):
+			(eg as Sprite2D).modulate = Color(accent_col.r, accent_col.g, accent_col.b, 0.78)
+
+	var orbs: Array = aura.get("orbs", []) as Array
+	var orb_cols: Array = aura.get("orb_colors", []) as Array
+	for o_i: int in range(orbs.size()):
+		var orb: Sprite2D = orbs[o_i] as Sprite2D
+		if orb == null or not is_instance_valid(orb):
+			continue
+		var p_num: int = o_i + 1
+		var base_c: Color = orb_cols[o_i] as Color if o_i < orb_cols.size() else phase_col
+		if not en.is_alive() or en.final_boss_controller.is_finisher_ready:
+			orb.modulate = Color(base_c.r, base_c.g, base_c.b, 0.14)
+			orb.scale = Vector2(0.65, 0.65)
+		elif p_num < cur_phase:
+			orb.modulate = Color(base_c.r, base_c.g, base_c.b, 0.12)
+			orb.scale = Vector2(0.55, 0.55)
+		elif p_num == cur_phase:
+			orb.modulate = Color(base_c.r, base_c.g, base_c.b, 1.0)
+			orb.scale = Vector2(1.25, 1.25)
+		else:
+			orb.modulate = Color(base_c.r, base_c.g, base_c.b, 0.4)
+			orb.scale = Vector2(0.75, 0.75)
+
+	var info_lbl: Label = erig.get("label", null) as Label
+	if info_lbl != null and is_instance_valid(info_lbl):
+		info_lbl.add_theme_color_override("font_color", accent_col)
+
+
+func _update_final_boss_aura_animations() -> void:
+	for j: int in range(_enemy_rigs.size()):
+		if j >= _enemies.size():
+			continue
+		var en: EnemyInstance = _enemies[j]
+		if en == null or en.final_boss_controller == null or not en.is_alive():
+			continue
+		var erig: Dictionary = _enemy_rigs[j]
+		var aura: Dictionary = erig.get("boss_aura", {}) as Dictionary
+		if aura.is_empty():
+			continue
+		var spec: Dictionary = en.final_boss_controller.get_phase_visual_spec()
+		var pulse_spd: float = float(spec.get("aura_pulse_speed", 2.8))
+		var cur_phase: int = int(spec.get("phase", 1))
+		var pulse: float = 0.5 + 0.5 * sin(_idle_time * pulse_spd)
+
+		var aura_glow: Sprite2D = aura.get("aura_glow", null) as Sprite2D
+		if aura_glow != null and is_instance_valid(aura_glow) and aura_glow.visible:
+			var sc: float = 1.48 + pulse * 0.24
+			aura_glow.scale = Vector2(sc, sc)
+			aura_glow.modulate.a = 0.42 + pulse * 0.26
+
+		var shield_bubble: Sprite2D = aura.get("shield_bubble", null) as Sprite2D
+		if shield_bubble != null and is_instance_valid(shield_bubble) and shield_bubble.visible:
+			shield_bubble.modulate.a = 0.52 + pulse * 0.24
+			shield_bubble.rotation = sin(_idle_time * 1.1) * 0.05
+
+		var shield_ring: Sprite2D = aura.get("shield_ring", null) as Sprite2D
+		if shield_ring != null and is_instance_valid(shield_ring) and shield_ring.visible:
+			shield_ring.rotation = _idle_time * 0.9
+
+		var orbs: Array = aura.get("orbs", []) as Array
+		var orb_bases: Array = aura.get("orb_base_positions", []) as Array
+		for o_i: int in range(orbs.size()):
+			var orb: Sprite2D = orbs[o_i] as Sprite2D
+			if orb == null or not is_instance_valid(orb) or o_i >= orb_bases.size():
+				continue
+			var base_p: Vector2 = orb_bases[o_i] as Vector2
+			orb.position = base_p + Vector2(0.0, sin(_idle_time * 2.8 + float(o_i) * 1.3) * 2.5)
+			if o_i + 1 == cur_phase and not en.final_boss_controller.is_finisher_ready:
+				var o_sc: float = 1.18 + pulse * 0.26
+				orb.scale = Vector2(o_sc, o_sc)
+
+
+func _play_final_boss_phase_transition_vfx(enemy_idx: int, prev_phase: int, new_phase: int) -> void:
+	if enemy_idx < 0 or enemy_idx >= _enemies.size() or enemy_idx >= _enemy_rigs.size():
+		return
+	var en: EnemyInstance = _enemies[enemy_idx]
+	if en == null or en.final_boss_controller == null:
+		return
+	var erig: Dictionary = _enemy_rigs[enemy_idx]
+	var epos: Vector2 = (erig["root"] as Node2D).position
+	var body_spr: Sprite2D = erig.get("body_spr", null) as Sprite2D
+	var vfx_spec: Dictionary = en.final_boss_controller.get_phase_transition_vfx(prev_phase, new_phase)
+	var shatter_col: Color = vfx_spec["shatter_color"] as Color
+	var new_col: Color = vfx_spec["new_phase_color"] as Color
+	var shard_count: int = int(vfx_spec["shard_count"])
+	var vfx_parent: Node = _vfx_layer if _vfx_layer != null else self
+
+	CombatVFX.spawn_boss_shield_shatter(vfx_parent, epos, shatter_col, new_col, shard_count)
+	if body_spr != null:
+		_play_sprite_hit_flash(body_spr, Color.WHITE, 0.08, float(vfx_spec["flash_duration"]))
+	_trigger_screenshake(float(vfx_spec["screenshake_amplitude"]), float(vfx_spec["screenshake_duration"]))
+	trigger_hitstop(float(vfx_spec["hitstop_sec"]))
+	_sync_final_boss_phase_visuals(enemy_idx)
+
+
+func _play_final_boss_immune_interference_vfx(enemy_idx: int) -> void:
+	if enemy_idx < 0 or enemy_idx >= _enemies.size() or enemy_idx >= _enemy_rigs.size():
+		return
+	var en: EnemyInstance = _enemies[enemy_idx]
+	if en == null or en.final_boss_controller == null:
+		return
+	var erig: Dictionary = _enemy_rigs[enemy_idx]
+	var epos: Vector2 = (erig["root"] as Node2D).position
+	var vfx_spec: Dictionary = en.final_boss_controller.get_immune_interference_vfx()
+	var vfx_parent: Node = _vfx_layer if _vfx_layer != null else self
+
+	_play_rig_glitch(erig, float(vfx_spec["glitch_intensity"]), float(vfx_spec["glitch_duration"]))
+	CombatVFX.spawn_radio_interference_wave(
+		vfx_parent,
+		epos,
+		vfx_spec["phase_color"] as Color,
+		vfx_spec["interference_color"] as Color,
+		int(vfx_spec["wave_rings"]),
+		int(vfx_spec["scanline_bars"])
+	)
+	var aura: Dictionary = erig.get("boss_aura", {}) as Dictionary
+	var shield_bubble: Sprite2D = aura.get("shield_bubble", null) as Sprite2D
+	if shield_bubble != null and is_instance_valid(shield_bubble) and shield_bubble.visible:
+		shield_bubble.scale = Vector2(1.18, 1.18)
+		var sh_tw: Tween = shield_bubble.create_tween()
+		sh_tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+		sh_tw.tween_property(shield_bubble, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_trigger_screenshake(float(vfx_spec["screenshake_amplitude"]), float(vfx_spec["screenshake_duration"]))
 
 func _refresh_hud() -> void:
 	_sync_bar.value = SaveManager.sync_gauge
@@ -1552,7 +2148,7 @@ func _refresh_hud() -> void:
 		var rig: Dictionary = _cat_rigs[i]
 		var root: Node2D = rig["root"] as Node2D
 		var is_participating: bool = _pyramid_active and (_fusion_participating_ids.is_empty() or _fusion_participating_ids.has(cat.cat_id))
-		root.visible = (not is_participating) and cat.is_alive()
+		root.visible = ((not is_participating) or _fusion_docking_converging) and cat.is_alive()
 
 		var b_spr: Sprite2D = rig["body_spr"] as Sprite2D
 		var a_spr: Sprite2D = rig["arms_spr"] as Sprite2D
@@ -1562,7 +2158,7 @@ func _refresh_hud() -> void:
 		l_spr.modulate = Color(0.4, 0.2, 0.2, 0.65) if cat.legs_part.is_broken() else Color(1, 1, 1)
 
 		# Партиклы дыма и искр при HP детали ниже 25% или ее поломке (Issue #11)
-		var cat_is_alive: bool = cat.is_alive() and (not is_participating)
+		var cat_is_alive: bool = cat.is_alive() and ((not is_participating) or _fusion_docking_converging)
 		var b_crit: bool = cat_is_alive and (cat.body_part.is_broken() or float(cat.body_part.current_hp) <= float(cat.body_part.get_max_hp()) * 0.25)
 		var a_crit: bool = cat_is_alive and (cat.arms_part.is_broken() or float(cat.arms_part.current_hp) <= float(cat.arms_part.get_max_hp()) * 0.25)
 		var l_crit: bool = cat_is_alive and (cat.legs_part.is_broken() or float(cat.legs_part.current_hp) <= float(cat.legs_part.get_max_hp()) * 0.25)
@@ -1578,7 +2174,7 @@ func _refresh_hud() -> void:
 			if eg is Sprite2D and is_instance_valid(eg):
 				(eg as Sprite2D).visible = cat_is_alive and not cat.body_part.is_broken()
 
-	_pyramid_sprite.visible = _pyramid_active
+	_pyramid_sprite.visible = _pyramid_active and (not _fusion_docking_converging)
 
 	# Обновляем спрайты, подписи и партиклы врагов
 	for j: int in range(_enemies.size()):
@@ -1641,6 +2237,7 @@ func _refresh_hud() -> void:
 				+ "Ф" + str(phase_num) + "/4 (" + col_name + "): "
 				+ str(seg_hp) + "/" + str(seg_max) + sh_tag
 			)
+			_sync_final_boss_phase_visuals(j)
 		elif en.is_modular():
 			var eb: PartInstance = en.body_part
 			var ea: PartInstance = en.arms_part
@@ -2231,17 +2828,7 @@ func _activate_fusion_tier(tier: CombatFusionController.FusionTier) -> void:
 		if ResourceLoader.exists(spr_path):
 			_pyramid_sprite.texture = load(spr_path) as Texture2D
 
-		_pyramid_sprite.scale = Vector2(0.75, 1.25)
-		var dock_tw: Tween = create_tween()
-		dock_tw.tween_property(_pyramid_sprite, "scale", Vector2(1.0, 1.0), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_play_sprite_hit_flash(_pyramid_sprite, Color(1.0, 0.92, 0.45, 1.0), 0.08, 0.16)
-		_emit_spark_burst(_pyramid_sprite.position, 22)
-		spawn_damage_number(
-			_pyramid_sprite.position,
-			"СТЫКОВКА (" + str(_pyramid_tier) + "/4)! " + str(_pyramid_current_hp) + "/" + str(_pyramid_max_hp) + " HP",
-			Color(1.0, 0.9, 0.3),
-			true
-		)
+	_play_fusion_docking_animation(tier)
 
 	_log_label.text = (
 		"СТЫКОВКА! " + CombatFusionController.get_tier_title(tier) + " (" + str(_pyramid_current_hp) + "/"
@@ -2258,7 +2845,183 @@ func _activate_fusion_tier(tier: CombatFusionController.FusionTier) -> void:
 	):
 		trigger_mid_battle_dialogue("res://data/dialogues/timeline_first_fusion.dtl")
 
+
+func complete_fusion_docking_immediately(play_reveal_flash: bool = false) -> void:
+	if _fusion_docking_tween != null and _fusion_docking_tween.is_valid():
+		_fusion_docking_tween.kill()
+	_fusion_docking_tween = null
+	_fusion_docking_active = false
+	_fusion_docking_converging = false
+
+	if _fusion_docking_vfx != null and is_instance_valid(_fusion_docking_vfx):
+		_fusion_docking_vfx.queue_free()
+	_fusion_docking_vfx = null
+
+	for i: int in range(_cat_rigs.size()):
+		var rig: Dictionary = _cat_rigs[i]
+		var root: Node2D = rig.get("root", null) as Node2D
+		var base_pos: Vector2 = rig.get("base_pos", Vector2.ZERO) as Vector2
+		if root != null and is_instance_valid(root):
+			root.position = base_pos
+			root.scale = Vector2.ONE
+			root.modulate = Color.WHITE
+			if i < _party.size():
+				var cat: CatMechInstance = _party[i]
+				var is_part: bool = _pyramid_active and (_fusion_participating_ids.is_empty() or _fusion_participating_ids.has(cat.cat_id))
+				root.visible = (not is_part) and cat.is_alive()
+
+	if _pyramid_sprite != null and is_instance_valid(_pyramid_sprite):
+		_pyramid_sprite.position = Vector2(112, 148)
+		_pyramid_sprite.scale = Vector2.ONE
+		_pyramid_sprite.visible = _pyramid_active
+		if _pyramid_active and play_reveal_flash:
+			_play_sprite_hit_flash(_pyramid_sprite, Color(1.0, 0.92, 0.45, 1.0), 0.08, 0.16)
+	_refresh_combat_outlines()
+
+
+func _play_fusion_docking_animation(tier: CombatFusionController.FusionTier) -> void:
+	complete_fusion_docking_immediately(false)
+	var dock_pos: Vector2 = Vector2(112, 148)
+	_fusion_docking_active = true
+	_fusion_docking_converging = true
+
+	if _pyramid_sprite != null and is_instance_valid(_pyramid_sprite):
+		_pyramid_sprite.position = dock_pos
+		_pyramid_sprite.visible = false
+
+	var vfx_parent: Node = _vfx_layer if _vfx_layer != null else self
+	_fusion_docking_vfx = Node2D.new()
+	_fusion_docking_vfx.name = "FusionDockingVFX"
+	_fusion_docking_vfx.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_fusion_docking_vfx.z_index = 28
+	vfx_parent.add_child(_fusion_docking_vfx)
+
+	var aff_colors: Array[BossColoredSegment.AffinityColor] = CombatFusionController.get_constituent_colors(tier)
+	var tier_colors: Array[Color] = []
+	for ac: BossColoredSegment.AffinityColor in aff_colors:
+		tier_colors.append(BossColoredSegment.color_to_godot_color(ac))
+	if tier_colors.is_empty():
+		tier_colors.append(Color(0.35, 0.96, 1.0, 1.0))
+
+	_fusion_docking_tween = create_tween()
+	_fusion_docking_tween.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+
+	var converge_dur: float = 0.34
+	var reveal_dur: float = 0.28
+	var add_mat: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+
+	# Phase 1 (0.00s -> 0.34s): Participating mechs converge toward dock_pos with energy tethers
+	var part_count: int = 0
+	for i: int in range(_cat_rigs.size()):
+		if i >= _party.size():
+			continue
+		var cat: CatMechInstance = _party[i]
+		if not cat.is_alive() or not _fusion_participating_ids.has(cat.cat_id):
+			continue
+		var rig: Dictionary = _cat_rigs[i]
+		var root: Node2D = rig.get("root", null) as Node2D
+		var base_pos: Vector2 = rig.get("base_pos", dock_pos) as Vector2
+		if root == null or not is_instance_valid(root):
+			continue
+
+		root.visible = true
+		root.position = base_pos
+		root.scale = Vector2.ONE
+		root.modulate = Color.WHITE
+
+		var target_pos: Vector2 = dock_pos + Vector2(0.0, float(part_count - 1) * -4.0)
+		_fusion_docking_tween.parallel().tween_property(root, "position", target_pos, converge_dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_fusion_docking_tween.parallel().tween_property(root, "scale", Vector2(0.72, 1.24), converge_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_fusion_docking_tween.parallel().tween_property(root, "modulate", Color(0.85, 0.96, 1.0, 0.92), converge_dur)
+
+		var tether_col: Color = tier_colors[part_count % tier_colors.size()]
+		var tether: Line2D = Line2D.new()
+		tether.name = "ConvergeTether_" + str(part_count)
+		tether.process_mode = Node.PROCESS_MODE_PAUSABLE
+		tether.material = add_mat
+		tether.width = 2.4
+		tether.default_color = tether_col
+		tether.points = PackedVector2Array([base_pos, dock_pos])
+		_fusion_docking_vfx.add_child(tether)
+		_fusion_docking_tween.parallel().tween_property(tether, "modulate:a", 0.15, converge_dur)
+
+		var orb: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+			ShaderLibrary.GLOW_SMALL_TEX_PATH, tether_col, base_pos, Vector2(0.95, 0.95), "ConvergeOrb_" + str(part_count)
+		)
+		orb.process_mode = Node.PROCESS_MODE_PAUSABLE
+		_fusion_docking_vfx.add_child(orb)
+		_fusion_docking_tween.parallel().tween_property(orb, "position", dock_pos, converge_dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		part_count += 1
+
+	var charge_ring: Sprite2D = Sprite2D.new()
+	charge_ring.name = "ChargeRing"
+	charge_ring.process_mode = Node.PROCESS_MODE_PAUSABLE
+	charge_ring.material = add_mat
+	charge_ring.texture = CombatVFX.get_ring_texture()
+	charge_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	charge_ring.position = dock_pos
+	charge_ring.scale = Vector2(2.6, 2.6)
+	charge_ring.modulate = Color(0.4, 0.95, 1.0, 0.85)
+	_fusion_docking_vfx.add_child(charge_ring)
+	_fusion_docking_tween.parallel().tween_property(charge_ring, "scale", Vector2(0.3, 0.3), converge_dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	# Phase 2 (at 0.34s): Vertical Harmony Beam + Sound Wave + Sparks + Tier 1/2/3 Sprite Reveal
+	_fusion_docking_tween.tween_callback(func() -> void:
+		if not is_inside_tree():
+			return
+		_fusion_docking_converging = false
+		if _fusion_docking_vfx != null and is_instance_valid(_fusion_docking_vfx):
+			for ch: Node in _fusion_docking_vfx.get_children():
+				ch.queue_free()
+		for j_c: int in range(_cat_rigs.size()):
+			var crig: Dictionary = _cat_rigs[j_c]
+			var croot: Node2D = crig.get("root", null) as Node2D
+			var cbase: Vector2 = crig.get("base_pos", Vector2.ZERO) as Vector2
+			if croot != null and is_instance_valid(croot):
+				croot.position = cbase
+				croot.scale = Vector2.ONE
+				croot.modulate = Color.WHITE
+				if j_c < _party.size():
+					var pcat: CatMechInstance = _party[j_c]
+					var is_p: bool = _pyramid_active and (_fusion_participating_ids.is_empty() or _fusion_participating_ids.has(pcat.cat_id))
+					croot.visible = (not is_p) and pcat.is_alive()
+
+		var burst_parent: Node = _vfx_layer if _vfx_layer != null else self
+		CombatVFX.spawn_fusion_docking_burst(burst_parent, dock_pos, int(tier), tier_colors)
+		_trigger_screenshake(6.5, 0.22)
+		_emit_spark_burst(dock_pos, 24)
+		if _pyramid_sprite != null and is_instance_valid(_pyramid_sprite):
+			_pyramid_sprite.position = dock_pos
+			_pyramid_sprite.visible = _pyramid_active
+			_pyramid_sprite.scale = Vector2(0.65, 1.35)
+			_play_sprite_hit_flash(_pyramid_sprite, Color(1.0, 0.92, 0.45, 1.0), 0.08, 0.16)
+			spawn_damage_number(
+				dock_pos,
+				"СТЫКОВКА (" + str(_pyramid_tier) + "/4)! " + str(_pyramid_current_hp) + "/" + str(_pyramid_max_hp) + " HP",
+				Color(1.0, 0.9, 0.3),
+				true
+			)
+		_refresh_combat_outlines()
+	)
+	if _pyramid_sprite != null and is_instance_valid(_pyramid_sprite):
+		_fusion_docking_tween.tween_property(_pyramid_sprite, "scale", Vector2.ONE, reveal_dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		_fusion_docking_tween.tween_interval(reveal_dur)
+
+	# Phase 3 (at 0.62s): Clean up docking state
+	_fusion_docking_tween.tween_callback(func() -> void:
+		_fusion_docking_active = false
+		_fusion_docking_converging = false
+		_fusion_docking_tween = null
+		if _fusion_docking_vfx != null and is_instance_valid(_fusion_docking_vfx):
+			_fusion_docking_vfx.queue_free()
+		_fusion_docking_vfx = null
+		_refresh_combat_outlines()
+	)
+
 func apply_pyramid_damage(raw_damage: int, _ignore_armor: bool = false) -> Dictionary:
+	if _fusion_docking_active:
+		complete_fusion_docking_immediately(false)
 	if _pyramid_current_hp <= 0:
 		return {
 			"damage": 0,
@@ -2414,6 +3177,8 @@ func _play_pyramid_undock_vfx(dist_res: Dictionary) -> void:
 			spawn_damage_number(base_pos + Vector2(0, -10), "-" + str(cat_dmg) + " HP", Color(1.0, 0.55, 0.35), false)
 
 func _deactivate_bremen_pyramid() -> Dictionary:
+	if _fusion_docking_active:
+		complete_fusion_docking_immediately(false)
 	if not _pyramid_active:
 		return {"total_distributed": 0, "per_cat_damage": {}}
 
@@ -2860,6 +3625,8 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 	var cat: CatMechInstance = _party[_active_cat_index]
 	var sk: SkillData = _selected_skill
 	var was_fusion_turn: bool = _pyramid_active and (_is_cat_in_active_fusion(cat) or _fusion_just_activated)
+	if was_fusion_turn and _fusion_docking_active:
+		complete_fusion_docking_immediately(false)
 	_fusion_just_activated = false
 	if not _pyramid_active and _pyramid_overheat_rounds <= 0:
 		SaveManager.add_sync(sk.sync_gain + bonus_sync)
@@ -2934,9 +3701,12 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_ej: Dictionary = _enemy_rigs[e_idx]
 					var epos_ej: Vector2 = (erig_ej["root"] as Node2D).position
-					_play_rig_glitch(erig_ej, 0.95, 0.45)
+					if en.final_boss_controller != null:
+						_play_final_boss_immune_interference_vfx(e_idx)
+					else:
+						_play_rig_glitch(erig_ej, 0.95, 0.45)
+						_trigger_screenshake(7.0, 0.35)
 					spawn_damage_number(epos_ej, alert_text_aoe, Color(1.0, 0.25, 0.4), true)
-					_trigger_screenshake(7.0, 0.35)
 				var rej_reason_aoe: String = String(res.get("ejection_reason", "Музыка слишком слабая. Прослушивание не пройдено!"))
 				var new_phase_aoe: StoryProgressionData.StoryPhase = res.get("target_story_phase", StoryProgressionData.StoryPhase.CYCLE_1_DUO) as StoryProgressionData.StoryPhase
 				log_parts.append("РЕВИЗОР ЭФИРА: " + rej_reason_aoe)
@@ -2960,9 +3730,12 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_imm: Dictionary = _enemy_rigs[e_idx]
 					var epos_imm: Vector2 = (erig_imm["root"] as Node2D).position
-					_play_rig_glitch(erig_imm, 0.95, 0.45)
+					if en.final_boss_controller != null:
+						_play_final_boss_immune_interference_vfx(e_idx)
+					else:
+						_play_rig_glitch(erig_imm, 0.95, 0.45)
+						_trigger_screenshake(4.0, 0.2)
 					spawn_damage_number(epos_imm, alert_imm, Color(1.0, 0.25, 0.4), true)
-					_trigger_screenshake(4.0, 0.2)
 				log_parts.append(en.data.enemy_name + ": 0 УРОНА! МУЗЫКА СЛИШКОМ СЛАБАЯ!")
 			else:
 				_apply_skill_status_to_enemy(en, sk, multiplier)
@@ -2977,11 +3750,19 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 					_emit_spark_burst(epos, 16 if is_crit_sync else 8)
 					if bool(res.get("gate_blocked", false)):
 						AudioManager.play_sfx(String(res.get("sfx", "dissonance")))
-						_play_rig_glitch(erig, 0.85, 0.4)
+						if en.final_boss_controller != null:
+							_play_final_boss_immune_interference_vfx(e_idx)
+						else:
+							_play_rig_glitch(erig, 0.85, 0.4)
 						spawn_damage_number(epos + Vector2(0, -14), String(res.get("floating_text", "ТРЕБУЕТСЯ СЛИЯНИЕ!")), Color(1.0, 0.55, 0.25), true)
 					elif bool(res.get("phase_transition", false)):
 						AudioManager.play_sfx("part_break")
+						if en.final_boss_controller != null:
+							_play_final_boss_phase_transition_vfx(e_idx, int(res.get("prev_phase", 1)), int(res.get("new_phase", 2)))
 						spawn_damage_number(epos + Vector2(0, -14), String(res.get("floating_text", "НОВАЯ ФАЗА!")), Color(0.4, 0.95, 1.0), true)
+					elif bool(res.get("finisher_triggered", false)) and en.final_boss_controller != null:
+						AudioManager.play_sfx("part_break")
+						_play_final_boss_phase_transition_vfx(e_idx, 4, 4)
 					elif not en.is_alive():
 						_emit_spark_burst(epos, 26)
 						_trigger_screenshake(8.0, 0.25)
@@ -3034,9 +3815,12 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
 					CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), [epos], is_crit_sync, false)
-					_play_rig_glitch(erig, 0.95, 0.45)
+					if target_en.final_boss_controller != null:
+						_play_final_boss_immune_interference_vfx(actual_e_idx)
+					else:
+						_play_rig_glitch(erig, 0.95, 0.45)
+						_trigger_screenshake(7.0, 0.35)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
-					_trigger_screenshake(7.0, 0.35)
 				var rej_reason: String = String(hit_res.get("ejection_reason", "Музыка слишком слабая. Прослушивание не пройдено!"))
 				var new_phase: StoryProgressionData.StoryPhase = hit_res.get("target_story_phase", StoryProgressionData.StoryPhase.CYCLE_1_DUO) as StoryProgressionData.StoryPhase
 				log_parts.append("РЕВИЗОР ЭФИРА: " + rej_reason)
@@ -3062,9 +3846,12 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
 					CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), [epos], is_crit_sync, false)
-					_play_rig_glitch(erig, 0.95, 0.45)
+					if target_en.final_boss_controller != null:
+						_play_final_boss_immune_interference_vfx(actual_e_idx)
+					else:
+						_play_rig_glitch(erig, 0.95, 0.45)
+						_trigger_screenshake(4.0, 0.2)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
-					_trigger_screenshake(4.0, 0.2)
 				log_parts.append(target_en.data.enemy_name + ": 0 УРОНА! МУЗЫКА СЛИШКОМ СЛАБАЯ!")
 			else:
 				_apply_skill_status_to_enemy(target_en, sk, multiplier)
@@ -3087,11 +3874,19 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 					_emit_spark_burst(epos, 16 if is_crit_hit else 9)
 					if bool(hit_res.get("gate_blocked", false)):
 						AudioManager.play_sfx(String(hit_res.get("sfx", "dissonance")))
-						_play_rig_glitch(erig, 0.85, 0.4)
+						if target_en.final_boss_controller != null:
+							_play_final_boss_immune_interference_vfx(actual_e_idx)
+						else:
+							_play_rig_glitch(erig, 0.85, 0.4)
 						spawn_damage_number(epos + Vector2(0, -14), String(hit_res.get("floating_text", "ТРЕБУЕТСЯ СЛИЯНИЕ!")), Color(1.0, 0.55, 0.25), true)
 					elif bool(hit_res.get("phase_transition", false)):
 						AudioManager.play_sfx("part_break")
+						if target_en.final_boss_controller != null:
+							_play_final_boss_phase_transition_vfx(actual_e_idx, int(hit_res.get("prev_phase", 1)), int(hit_res.get("new_phase", 2)))
 						spawn_damage_number(epos + Vector2(0, -14), String(hit_res.get("floating_text", "НОВАЯ ФАЗА!")), Color(0.4, 0.95, 1.0), true)
+					elif bool(hit_res.get("finisher_triggered", false)) and target_en.final_boss_controller != null:
+						AudioManager.play_sfx("part_break")
+						_play_final_boss_phase_transition_vfx(actual_e_idx, 4, 4)
 
 				if bool(hit_res["triggered_mark"]):
 					if not _pyramid_active and _pyramid_overheat_rounds <= 0:
@@ -3370,6 +4165,7 @@ func _check_battle_end() -> bool:
 	return false
 
 func _handle_victory() -> void:
+	complete_fusion_docking_immediately(false)
 	if _pyramid_active:
 		_deactivate_bremen_pyramid()
 	SaveManager.clear_battle_checkpoint()
@@ -3822,6 +4618,7 @@ func _handle_victory() -> void:
 		)
 
 func _handle_defeat() -> void:
+	complete_fusion_docking_immediately(false)
 	SaveManager.clear_battle_checkpoint()
 	_fsm.transition_to(CombatFSM.State.DEFEAT)
 	_clear_highlighted_target()

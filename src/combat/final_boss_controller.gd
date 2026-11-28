@@ -254,9 +254,13 @@ func apply_attack(
 				return res
 			else:
 				# Переход на следующую фазу
+				var prev_p: int = int(current_phase)
+				var prev_col: BossColoredSegment.AffinityColor = seg.affinity_color
 				var next_p: int = int(gate_check["next_phase"])
 				current_phase = next_p as Phase
 				res["phase_transition"] = true
+				res["prev_phase"] = prev_p
+				res["prev_color"] = prev_col
 				res["new_phase"] = next_p
 				res["new_segment"] = get_current_segment()
 				res["floating_text"] = "ФАЗА " + str(next_p) + ": " + get_current_segment().segment_name + "!"
@@ -372,4 +376,67 @@ func trigger_destruction_vfx() -> Dictionary:
 		"sfx_main": "part_break",
 		"sfx_secondary": "pyramid_undock",
 		"theme": "ENSEMBLE"
+	}
+
+
+func get_phase_visual_spec(phase_idx: int = -1) -> Dictionary:
+	var p_idx: int = clampi(int(current_phase) if phase_idx < 0 else phase_idx, 1, 4)
+	var seg: BossColoredSegment = segments.get(p_idx, segments[1]) as BossColoredSegment
+	var aff: BossColoredSegment.AffinityColor = seg.affinity_color if seg != null else BossColoredSegment.AffinityColor.BLUE
+	var base_col: Color = BossColoredSegment.color_to_godot_color(aff)
+	var accent_col: Color = base_col.lerp(Color.WHITE, 0.32)
+	var short_tag: String = BossColoredSegment.color_to_string(aff)
+	var pulse_speed: float = 2.6
+	match p_idx:
+		2:
+			pulse_speed = 3.2
+		3:
+			pulse_speed = 3.9
+		4:
+			pulse_speed = 4.8
+	return {
+		"phase": p_idx,
+		"affinity_color": aff,
+		"color": base_col,
+		"accent_color": accent_col,
+		"short_tag": short_tag,
+		"resonator_label": seg.segment_name if seg != null else ("Фаза " + str(p_idx)),
+		"aura_pulse_speed": pulse_speed,
+		"shield_active": (not is_defeated) and (not is_finisher_ready),
+		"shield_hp": seg.shield if seg != null else 0,
+		"hero_id": seg.constituent_hero if seg != null else &"FELIX",
+		"required_tier": seg.required_breaking_tier if seg != null else 1
+	}
+
+
+func get_phase_transition_vfx(from_phase: int, to_phase: int) -> Dictionary:
+	var from_spec: Dictionary = get_phase_visual_spec(from_phase)
+	var to_spec: Dictionary = get_phase_visual_spec(to_phase)
+	return {
+		"from_phase": int(from_spec["phase"]),
+		"to_phase": int(to_spec["phase"]),
+		"shatter_color": from_spec["color"] as Color,
+		"new_phase_color": to_spec["color"] as Color,
+		"shard_count": 18,
+		"screenshake_amplitude": 9.5,
+		"screenshake_duration": 0.32,
+		"flash_duration": 0.26,
+		"hitstop_sec": 0.055,
+		"sfx": "part_break"
+	}
+
+
+func get_immune_interference_vfx() -> Dictionary:
+	var spec: Dictionary = get_phase_visual_spec()
+	return {
+		"phase": int(spec["phase"]),
+		"phase_color": spec["color"] as Color,
+		"interference_color": Color(1.0, 0.24, 0.52, 0.95),
+		"glitch_intensity": 0.95,
+		"glitch_duration": 0.45,
+		"wave_rings": 3,
+		"scanline_bars": 6,
+		"screenshake_amplitude": 5.0,
+		"screenshake_duration": 0.24,
+		"sfx": "dissonance"
 	}

@@ -11,6 +11,9 @@ static var _saw_tex: ImageTexture = null
 static var _grenade_tex: ImageTexture = null
 static var _acid_drop_tex: ImageTexture = null
 static var _debris_tex: ImageTexture = null
+static var _ground_ring_tex: ImageTexture = null
+static var _reticle_bracket_tex: ImageTexture = null
+static var _boss_shield_tex: ImageTexture = null
 
 
 static func clear_cache() -> void:
@@ -22,6 +25,9 @@ static func clear_cache() -> void:
 	_grenade_tex = null
 	_acid_drop_tex = null
 	_debris_tex = null
+	_ground_ring_tex = null
+	_reticle_bracket_tex = null
+	_boss_shield_tex = null
 
 
 static func get_contact_shadow_texture() -> ImageTexture:
@@ -245,6 +251,88 @@ static func get_debris_texture() -> ImageTexture:
 				img.set_pixel(x, y, Color(1.0, 0.95, 0.82, 1.0))
 	_debris_tex = ImageTexture.create_from_image(img)
 	return _debris_tex
+
+
+static func get_ground_ring_texture() -> ImageTexture:
+	if _ground_ring_tex != null:
+		return _ground_ring_tex
+	var w: int = 56
+	var h: int = 20
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var cx: float = float(w - 1) * 0.5
+	var cy: float = float(h - 1) * 0.5
+	var rx: float = float(w) * 0.46
+	var ry: float = float(h) * 0.44
+	for y: int in range(h):
+		for x: int in range(w):
+			var dx: float = (float(x) - cx) / rx
+			var dy: float = (float(y) - cy) / ry
+			var d: float = sqrt(dx * dx + dy * dy)
+			var alpha: float = 0.0
+			if d >= 0.80 and d <= 1.02:
+				var outer_fade: float = clampf(1.0 - absf(d - 0.91) / 0.11, 0.0, 1.0)
+				alpha = maxf(alpha, outer_fade * 0.95)
+			if d >= 0.56 and d <= 0.70:
+				var inner_fade: float = clampf(1.0 - absf(d - 0.63) / 0.07, 0.0, 1.0)
+				alpha = maxf(alpha, inner_fade * 0.65)
+			if d < 0.80:
+				alpha = maxf(alpha, (1.0 - d / 0.80) * 0.14)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0)))
+	_ground_ring_tex = ImageTexture.create_from_image(img)
+	return _ground_ring_tex
+
+
+static func get_reticle_bracket_texture() -> ImageTexture:
+	if _reticle_bracket_tex != null:
+		return _reticle_bracket_tex
+	var size: int = 12
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	for i: int in range(8):
+		for t: int in range(2):
+			img.set_pixel(i, t, Color(1.0, 1.0, 1.0, 0.95))
+			img.set_pixel(t, i, Color(1.0, 1.0, 1.0, 0.95))
+	img.set_pixel(0, 0, Color(1.0, 1.0, 1.0, 1.0))
+	img.set_pixel(1, 1, Color(1.0, 1.0, 1.0, 1.0))
+	_reticle_bracket_tex = ImageTexture.create_from_image(img)
+	return _reticle_bracket_tex
+
+
+static func get_boss_shield_texture() -> ImageTexture:
+	if _boss_shield_tex != null:
+		return _boss_shield_tex
+	var size: int = 88
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c: float = float(size - 1) * 0.5
+	var max_r: float = 41.0
+	for y: int in range(size):
+		for x: int in range(size):
+			var dx: float = float(x) - c
+			var dy: float = float(y) - c
+			var dist: float = sqrt(dx * dx + dy * dy)
+			if dist > max_r + 1.5:
+				img.set_pixel(x, y, Color(1.0, 1.0, 1.0, 0.0))
+				continue
+			var ang: float = atan2(dy, dx)
+			var hex_wave: float = absf(cos(ang * 3.0)) * 1.4
+			var effective_r: float = max_r - hex_wave
+			var alpha: float = 0.0
+			if dist >= effective_r - 3.2 and dist <= effective_r + 1.2:
+				var rim: float = clampf(1.0 - absf(dist - (effective_r - 1.0)) / 2.2, 0.0, 1.0)
+				alpha = maxf(alpha, rim * 0.92)
+			elif dist < effective_r - 3.2:
+				var norm_r: float = dist / effective_r
+				var interior: float = 0.06 + pow(norm_r, 2.2) * 0.16
+				var lattice_a: bool = ((x + y) % 10 == 0) or ((x - y + 100) % 10 == 0)
+				var scan: bool = (y % 4 == 0)
+				if lattice_a and norm_r > 0.35:
+					interior += 0.14
+				elif scan:
+					interior += 0.04
+				alpha = interior
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(alpha, 0.0, 1.0)))
+	_boss_shield_tex = ImageTexture.create_from_image(img)
+	return _boss_shield_tex
 
 
 static func create_contact_shadow(local_pos: Vector2, shadow_scale: Vector2, alpha: float = 0.65) -> Sprite2D:
@@ -944,3 +1032,245 @@ static func spawn_electric_arc(
 	tw.tween_property(arc, "modulate:a", 0.0, 0.06)
 	tw.finished.connect(arc.queue_free)
 	return arc
+
+
+static func spawn_fusion_docking_burst(
+	parent: Node,
+	dock_pos: Vector2,
+	tier: int,
+	colors: Array[Color]
+) -> Node2D:
+	if parent == null:
+		return null
+	var fx_root: Node2D = Node2D.new()
+	fx_root.name = "FusionDockingBurst"
+	fx_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fx_root.z_index = 28
+	parent.add_child(fx_root)
+
+	var palette: Array[Color] = colors.duplicate()
+	if palette.is_empty():
+		palette.append(Color(0.35, 0.96, 1.0, 1.0))
+		palette.append(Color(1.0, 0.9, 0.3, 1.0))
+
+	var top_y: float = 18.0
+	var bot_y: float = dock_pos.y + 44.0
+	var beam_len: float = maxf(48.0, bot_y - top_y)
+	var beam_mid: Vector2 = Vector2(dock_pos.x, (top_y + bot_y) * 0.5)
+	var beam_col: Color = palette[0]
+	var beam_spr: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEAM_TEX_PATH,
+		beam_col,
+		beam_mid,
+		Vector2(beam_len / 42.0, 1.5 + float(tier) * 0.35),
+		"HarmonyBeamGlow"
+	)
+	beam_spr.process_mode = Node.PROCESS_MODE_PAUSABLE
+	beam_spr.rotation = PI * 0.5
+	fx_root.add_child(beam_spr)
+
+	var core_line: Line2D = Line2D.new()
+	core_line.name = "HarmonyBeamCore"
+	core_line.process_mode = Node.PROCESS_MODE_PAUSABLE
+	core_line.material = ShaderLibrary.get_additive_material()
+	core_line.width = 8.0 + float(tier) * 1.2
+	core_line.default_color = Color(1.0, 0.97, 0.78, 1.0)
+	core_line.points = PackedVector2Array([Vector2(dock_pos.x, top_y), Vector2(dock_pos.x, bot_y)])
+	fx_root.add_child(core_line)
+
+	var beam_tw: Tween = _make_bound_tween(fx_root)
+	beam_tw.set_parallel(true)
+	beam_tw.tween_property(beam_spr, "scale:y", 0.15, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	beam_tw.tween_property(beam_spr, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	beam_tw.tween_property(core_line, "width", 0.5, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	beam_tw.tween_property(core_line, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	var central_flash: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEACON_TEX_PATH,
+		Color(1.0, 0.95, 0.6, 0.98),
+		dock_pos,
+		Vector2(0.8, 0.8),
+		"HarmonyBeaconFlash"
+	)
+	central_flash.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fx_root.add_child(central_flash)
+	var fl_tw: Tween = _make_bound_tween(fx_root)
+	fl_tw.set_parallel(true)
+	fl_tw.tween_property(central_flash, "scale", Vector2(2.2, 2.2), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	fl_tw.tween_property(central_flash, "modulate:a", 0.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	# Sound waves (3 staggered rings + 6 notes)
+	for r_i: int in range(3):
+		var ring_col: Color = palette[r_i % palette.size()]
+		_spawn_ring(fx_root, dock_pos, ring_col, 0.45, 2.6 + float(r_i) * 0.65, 0.36, float(r_i) * 0.05)
+
+	for n_i: int in range(6):
+		var note: Sprite2D = Sprite2D.new()
+		note.name = "HarmonyNote_" + str(n_i)
+		note.process_mode = Node.PROCESS_MODE_PAUSABLE
+		note.texture = get_note_texture(n_i % 2)
+		note.position = dock_pos
+		note.modulate = palette[n_i % palette.size()]
+		fx_root.add_child(note)
+		var ang: float = (TAU / 6.0) * float(n_i) - 0.35
+		var dst: Vector2 = dock_pos + Vector2(cos(ang) * 48.0, sin(ang) * 34.0 - 12.0)
+		var n_tw: Tween = _make_bound_tween(fx_root)
+		n_tw.set_parallel(true)
+		n_tw.tween_property(note, "position", dst, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		n_tw.tween_property(note, "rotation", 0.45 if (n_i % 2 == 0) else -0.45, 0.38)
+		n_tw.tween_property(note, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
+
+	# Constituent colored spark bursts
+	for p_col: Color in palette:
+		var burst: CPUParticles2D = _make_burst_particles(
+			dock_pos, p_col, 10 + tier * 2, 0.45, 42.0, 105.0, Vector2(0, 70), 180.0
+		)
+		fx_root.add_child(burst)
+
+	_attach_auto_free(fx_root, 0.65)
+	return fx_root
+
+
+static func spawn_boss_shield_shatter(
+	parent: Node,
+	boss_pos: Vector2,
+	shatter_color: Color,
+	next_phase_color: Color,
+	shard_count: int = 18
+) -> Node2D:
+	if parent == null:
+		return null
+	var fx_root: Node2D = Node2D.new()
+	fx_root.name = "BossShieldShatterVFX"
+	fx_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fx_root.z_index = 29
+	parent.add_child(fx_root)
+
+	var flash: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEACON_TEX_PATH,
+		Color(1.0, 0.98, 0.9, 0.96),
+		boss_pos,
+		Vector2(0.85, 0.85),
+		"ShatterFlash"
+	)
+	flash.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fx_root.add_child(flash)
+	var f_tw: Tween = _make_bound_tween(fx_root)
+	f_tw.set_parallel(true)
+	f_tw.tween_property(flash, "scale", Vector2(2.3, 2.3), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	f_tw.tween_property(flash, "modulate:a", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	var count: int = maxi(6, shard_count)
+	for s_i: int in range(count):
+		var ang: float = (TAU / float(count)) * float(s_i)
+		var shard: Polygon2D = Polygon2D.new()
+		shard.name = "ShieldShard_" + str(s_i)
+		shard.process_mode = Node.PROCESS_MODE_PAUSABLE
+		shard.material = ShaderLibrary.get_additive_material()
+		var sz: float = 5.5 if (s_i % 2 == 0) else 4.0
+		shard.polygon = PackedVector2Array([
+			Vector2(0.0, -sz),
+			Vector2(sz * 0.75, sz * 0.65),
+			Vector2(-sz * 0.75, sz * 0.45)
+		])
+		shard.color = shatter_color.lerp(Color.WHITE, 0.35 if (s_i % 2 == 0) else 0.1)
+		shard.position = boss_pos + Vector2(cos(ang), sin(ang)) * 22.0
+		shard.rotation = ang
+		fx_root.add_child(shard)
+
+		var dist_out: float = 56.0 + float(s_i % 3) * 16.0
+		var target_pos: Vector2 = boss_pos + Vector2(cos(ang), sin(ang)) * dist_out
+		var s_tw: Tween = _make_bound_tween(fx_root)
+		s_tw.set_parallel(true)
+		s_tw.tween_property(shard, "position", target_pos, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		s_tw.tween_property(shard, "rotation", ang + (2.8 if (s_i % 2 == 0) else -2.8), 0.42)
+		s_tw.tween_property(shard, "modulate:a", 0.0, 0.42).set_ease(Tween.EASE_IN)
+
+	var sparks: CPUParticles2D = _make_burst_particles(
+		boss_pos, shatter_color, 20, 0.48, 45.0, 115.0, Vector2(0, 80), 180.0
+	)
+	fx_root.add_child(sparks)
+
+	_spawn_ring(fx_root, boss_pos, shatter_color, 0.5, 3.1, 0.34, 0.0)
+	_spawn_ring(fx_root, boss_pos, next_phase_color, 0.4, 2.6, 0.36, 0.10)
+
+	_attach_auto_free(fx_root, 0.7)
+	return fx_root
+
+
+static func spawn_radio_interference_wave(
+	parent: Node,
+	boss_pos: Vector2,
+	phase_color: Color,
+	interference_color: Color,
+	wave_rings: int = 3,
+	scanline_bars: int = 6
+) -> Node2D:
+	if parent == null:
+		return null
+	var fx_root: Node2D = Node2D.new()
+	fx_root.name = "RadioInterferenceWaveVFX"
+	fx_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fx_root.z_index = 29
+	parent.add_child(fx_root)
+
+	var rings_n: int = maxi(1, wave_rings)
+	for r_i: int in range(rings_n):
+		var col: Color = interference_color if (r_i % 2 == 0) else phase_color
+		var ring: Sprite2D = _spawn_ring(fx_root, boss_pos, col, 0.45, 2.5 + float(r_i) * 0.55, 0.34, float(r_i) * 0.05)
+		ring.scale = Vector2(0.55, 0.35)
+
+	# 3 jagged radio-waveform arcs sweeping outward toward the party
+	for w_i: int in range(3):
+		var wave: Line2D = Line2D.new()
+		wave.name = "StaticWaveform_" + str(w_i)
+		wave.process_mode = Node.PROCESS_MODE_PAUSABLE
+		wave.material = ShaderLibrary.get_additive_material()
+		wave.width = 2.0
+		wave.default_color = interference_color if (w_i != 1) else phase_color
+		var pts: PackedVector2Array = PackedVector2Array()
+		for seg_k: int in range(9):
+			var y_off: float = float(seg_k - 4) * 7.5
+			var zig: float = (-6.0 if (seg_k % 2 == 0) else 6.0) + float(w_i - 1) * 3.0
+			pts.append(Vector2(zig, y_off))
+		wave.points = pts
+		wave.position = boss_pos + Vector2(-14.0, 0.0)
+		fx_root.add_child(wave)
+
+		var w_tw: Tween = _make_bound_tween(fx_root)
+		w_tw.tween_interval(float(w_i) * 0.04)
+		w_tw.set_parallel(true)
+		w_tw.tween_property(wave, "position:x", boss_pos.x - 105.0 - float(w_i) * 18.0, 0.36).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		w_tw.tween_property(wave, "modulate:a", 0.0, 0.36).set_ease(Tween.EASE_IN)
+
+	# Horizontal scanline glitch bars flickering around boss
+	var bars_n: int = maxi(2, scanline_bars)
+	for b_i: int in range(bars_n):
+		var bar: Polygon2D = Polygon2D.new()
+		bar.name = "GlitchScanBar_" + str(b_i)
+		bar.process_mode = Node.PROCESS_MODE_PAUSABLE
+		bar.material = ShaderLibrary.get_additive_material()
+		var half_w: float = 24.0 + float((b_i * 7) % 18)
+		bar.polygon = PackedVector2Array([
+			Vector2(-half_w, -1.5),
+			Vector2(half_w, -1.5),
+			Vector2(half_w, 1.5),
+			Vector2(-half_w, 1.5)
+		])
+		bar.color = interference_color if (b_i % 2 == 0) else Color(0.28, 0.94, 1.0, 0.9)
+		var y_bar: float = float(b_i) * 11.0 - float(bars_n - 1) * 5.5
+		var x_shift: float = -10.0 if (b_i % 2 == 0) else 10.0
+		bar.position = boss_pos + Vector2(x_shift, y_bar)
+		fx_root.add_child(bar)
+
+		var b_tw: Tween = _make_bound_tween(fx_root)
+		b_tw.tween_property(bar, "position:x", boss_pos.x - x_shift * 1.4, 0.14)
+		b_tw.parallel().tween_property(bar, "modulate:a", 0.0, 0.38).set_ease(Tween.EASE_IN)
+
+	var static_sparks: CPUParticles2D = _make_burst_particles(
+		boss_pos, interference_color, 14, 0.38, 35.0, 90.0, Vector2(0, 25), 180.0
+	)
+	fx_root.add_child(static_sparks)
+
+	_attach_auto_free(fx_root, 0.65)
+	return fx_root
