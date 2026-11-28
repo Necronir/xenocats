@@ -48,12 +48,19 @@ var _biome_bg: BiomeBackground = null
 var _bg_rect: TextureRect = null
 var _cats_stage: Node2D = null
 var _enemies_stage: Node2D = null
+var _vfx_layer: Node2D = null
 var _cat_rigs: Array[Dictionary] = []
 var _pyramid_sprite: Sprite2D = null
+var _pyramid_shadow: Sprite2D = null
 var _enemy_rigs: Array[Dictionary] = []
 var _fusion_controller: CombatFusionController = null
 var _fusion_participating_ids: Array[StringName] = []
 var _shake_tween: Tween = null
+var _idle_time: float = 0.0
+var _hitstop_active: bool = false
+var _hitstop_remaining: float = 0.0
+var _hitstop_trigger_count: int = 0
+var _shake_paused_by_hitstop: bool = false
 var _highlighted_enemy_index: int = -1
 var _highlighted_part_slot: int = -1
 var _highlight_all_enemies: bool = false
@@ -94,6 +101,7 @@ func can_pause() -> bool:
 	)
 
 func _exit_tree() -> void:
+	_end_hitstop()
 	if SaveManager.settings != null and SaveManager.settings.changed.is_connected(_sync_dev_visibility):
 		SaveManager.settings.changed.disconnect(_sync_dev_visibility)
 	if _shake_tween != null and _shake_tween.is_valid():
@@ -159,12 +167,18 @@ func _build_visual_hierarchy() -> void:
 		_bg_rect.visible = true
 	add_child(_bg_rect)
 
-	# 2. 2D сцена для модульных спрайтов котов и врагов
+	# 2. 2D сцена для модульных спрайтов котов и врагов + слой боевых VFX
 	_cats_stage = Node2D.new()
 	add_child(_cats_stage)
 
 	_enemies_stage = Node2D.new()
 	add_child(_enemies_stage)
+
+	_vfx_layer = Node2D.new()
+	_vfx_layer.name = "VFXLayer"
+	_vfx_layer.z_index = 25
+	_vfx_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_vfx_layer)
 
 	# 3. Верхняя информационная панель (Очередь ходов + Шкала Гармонии + Меню разработчика)
 	var top_panel: PanelContainer = _make_styled_panel(Rect2(6, 4, 628, 28))
@@ -598,6 +612,282 @@ func spawn_damage_number(spawn_pos: Vector2, text: String, color: Color = Color.
 	tw.finished.connect(lbl.queue_free)
 	return lbl
 
+func _process(delta: float) -> void:
+	if _hitstop_active:
+		_hitstop_remaining -= delta
+		if _hitstop_remaining <= 0.0:
+			_end_hitstop()
+		return
+	_idle_time += delta
+	_update_rig_idle_animations()
+	_update_broken_part_arcs(delta)
+
+func trigger_hitstop(duration_sec: float = 0.05) -> void:
+	var clamped: float = clampf(duration_sec, 0.04, 0.06)
+	_hitstop_active = true
+	_hitstop_remaining = maxf(_hitstop_remaining, clamped)
+	_hitstop_trigger_count += 1
+	if _cats_stage != null and is_instance_valid(_cats_stage):
+		_cats_stage.process_mode = Node.PROCESS_MODE_DISABLED
+	if _enemies_stage != null and is_instance_valid(_enemies_stage):
+		_enemies_stage.process_mode = Node.PROCESS_MODE_DISABLED
+	if _vfx_layer != null and is_instance_valid(_vfx_layer):
+		_vfx_layer.process_mode = Node.PROCESS_MODE_DISABLED
+	if _shake_tween != null and _shake_tween.is_valid() and _shake_tween.is_running():
+		_shake_tween.pause()
+		_shake_paused_by_hitstop = true
+
+func _end_hitstop() -> void:
+	if not _hitstop_active and not _shake_paused_by_hitstop:
+		return
+	_hitstop_active = false
+	_hitstop_remaining = 0.0
+	if _cats_stage != null and is_instance_valid(_cats_stage):
+		_cats_stage.process_mode = Node.PROCESS_MODE_INHERIT
+	if _enemies_stage != null and is_instance_valid(_enemies_stage):
+		_enemies_stage.process_mode = Node.PROCESS_MODE_INHERIT
+	if _vfx_layer != null and is_instance_valid(_vfx_layer):
+		_vfx_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	if _shake_paused_by_hitstop and _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.play()
+	_shake_paused_by_hitstop = false
+
+func _update_rig_idle_animations() -> void:
+	var t: float = _idle_time
+
+	for i: int in range(_cat_rigs.size()):
+		if i >= _party.size():
+			continue
+		var cat: CatMechInstance = _party[i]
+		var rig: Dictionary = _cat_rigs[i]
+		var root: Node2D = rig.get("root", null) as Node2D
+		if root == null or not root.visible or not cat.is_alive():
+			continue
+
+		var body_spr: Sprite2D = rig.get("body_spr", null) as Sprite2D
+		var arms_joint: Marker2D = rig.get("arms_joint", null) as Marker2D
+		var legs_joint: Marker2D = rig.get("legs_joint", null) as Marker2D
+		var legs_spr: Sprite2D = rig.get("legs_spr", null) as Sprite2D
+		var shadow_spr: Sprite2D = rig.get("shadow_spr", null) as Sprite2D
+
+		var ph: float = float(rig.get("phase", 0.0))
+		var style: StringName = rig.get("idle_style", &"standard") as StringName
+		var body_base: Vector2 = rig.get("body_base_pos", Vector2(0, -4)) as Vector2
+		var arms_base: Vector2 = rig.get("arms_base_pos", Vector2(2, 2)) as Vector2
+		var legs_base: Vector2 = rig.get("legs_base_pos", Vector2(0, 16)) as Vector2
+		var shadow_base_sc: Vector2 = rig.get("shadow_base_scale", Vector2(0.88, 0.72)) as Vector2
+		var shadow_base_a: float = float(rig.get("shadow_base_alpha", 0.62))
+
+		var arms_broken: bool = (cat.arms_part != null and cat.arms_part.is_broken())
+		var legs_broken: bool = (cat.legs_part != null and cat.legs_part.is_broken())
+
+		if style == &"hover":
+			var hover_y: float = sin(t * 3.1 + ph) * 3.2
+			var hover_x: float = cos(t * 1.5 + ph) * 1.1
+			if body_spr != null:
+				body_spr.position = body_base + Vector2(hover_x, hover_y)
+				body_spr.scale = Vector2.ONE
+			if legs_joint != null:
+				legs_joint.position = legs_base
+			if legs_spr != null:
+				legs_spr.position = Vector2.ZERO
+			if arms_joint != null:
+				var sway_amp: float = 0.025 if arms_broken else 0.06
+				arms_joint.rotation = sin(t * 2.5 + ph + 0.85) * sway_amp + (0.2 if arms_broken else 0.0)
+				arms_joint.position = arms_base + Vector2(0.0, sin(t * 3.1 + ph + 0.85) * 0.9)
+			if shadow_spr != null:
+				var hover_norm: float = clampf(-hover_y / 3.2, -1.0, 1.0)
+				shadow_spr.scale = shadow_base_sc * (1.0 - hover_norm * 0.14)
+				shadow_spr.modulate.a = clampf(shadow_base_a * (1.0 - hover_norm * 0.16), 0.25, 0.9)
+		elif style == &"treads":
+			var breath: float = sin(t * 2.0 + ph)
+			var body_bob: float = breath * 1.1
+			if body_spr != null:
+				body_spr.position = body_base + Vector2(0.0, body_bob)
+				body_spr.scale = Vector2(1.0 - breath * 0.015, 1.0 + breath * 0.022)
+			if legs_joint != null:
+				legs_joint.position = legs_base + Vector2(0.0, -body_bob)
+			if legs_spr != null:
+				if not legs_broken:
+					legs_spr.position = Vector2(sin(t * 36.0 + ph) * 0.45, cos(t * 44.0 + ph) * 0.3)
+				else:
+					legs_spr.position = Vector2.ZERO
+			if arms_joint != null:
+				var sway_amp_t: float = 0.02 if arms_broken else 0.045
+				arms_joint.rotation = sin(t * 2.0 + ph + 0.95) * sway_amp_t + (0.2 if arms_broken else 0.0)
+				arms_joint.position = arms_base + Vector2(0.0, sin(t * 2.0 + ph + 0.95) * 0.6)
+			if shadow_spr != null:
+				shadow_spr.scale = shadow_base_sc
+				shadow_spr.modulate.a = shadow_base_a
+		else:
+			var breath_s: float = sin(t * 2.7 + ph)
+			var body_bob_s: float = breath_s * 1.4
+			if body_spr != null:
+				body_spr.position = body_base + Vector2(0.0, body_bob_s)
+				body_spr.scale = Vector2(1.0 - breath_s * 0.016, 1.0 + breath_s * 0.022)
+			if legs_joint != null:
+				legs_joint.position = legs_base + Vector2(0.0, -body_bob_s)
+			if legs_spr != null:
+				legs_spr.position = Vector2.ZERO
+			if arms_joint != null:
+				var sway_amp_s: float = 0.025 if arms_broken else 0.065
+				arms_joint.rotation = sin(t * 2.7 + ph + 0.95) * sway_amp_s + (0.2 if arms_broken else 0.0)
+				arms_joint.position = arms_base + Vector2(0.0, sin(t * 2.7 + ph + 0.95) * 0.8)
+			if shadow_spr != null:
+				shadow_spr.scale = shadow_base_sc * (1.0 + breath_s * 0.03)
+				shadow_spr.modulate.a = shadow_base_a
+
+	if _pyramid_active and _pyramid_sprite != null and _pyramid_sprite.visible:
+		var pyr_offset_y: float = sin(t * 2.8) * 1.5
+		_pyramid_sprite.position.y = 148.0 + pyr_offset_y
+		if _pyramid_shadow != null and is_instance_valid(_pyramid_shadow):
+			_pyramid_shadow.position.y = 44.0 - pyr_offset_y
+			_pyramid_shadow.scale = Vector2(1.45, 1.05) * (1.0 - (pyr_offset_y / 1.5) * 0.05)
+
+	for j: int in range(_enemy_rigs.size()):
+		if j >= _enemies.size():
+			continue
+		var en: EnemyInstance = _enemies[j]
+		var erig: Dictionary = _enemy_rigs[j]
+		var eroot: Node2D = erig.get("root", null) as Node2D
+		if eroot == null or not eroot.visible or not en.is_alive():
+			continue
+
+		var e_body: Sprite2D = erig.get("body_spr", null) as Sprite2D
+		var e_arms_j: Marker2D = erig.get("arms_joint", null) as Marker2D
+		var e_legs_j: Marker2D = erig.get("legs_joint", null) as Marker2D
+		var e_shadow: Sprite2D = erig.get("shadow_spr", null) as Sprite2D
+
+		var e_ph: float = float(erig.get("phase", 0.0))
+		var e_style: StringName = erig.get("idle_style", &"standard") as StringName
+		var e_body_base: Vector2 = erig.get("body_base_pos", Vector2.ZERO) as Vector2
+		var e_arms_base: Vector2 = erig.get("arms_base_pos", Vector2(-2, 2)) as Vector2
+		var e_legs_base: Vector2 = erig.get("legs_base_pos", Vector2(0, 16)) as Vector2
+		var e_sh_sc: Vector2 = erig.get("shadow_base_scale", Vector2(1.0, 0.75)) as Vector2
+		var e_sh_a: float = float(erig.get("shadow_base_alpha", 0.62))
+		var e_arms_broken: bool = (en.is_modular() and en.arms_part != null and en.arms_part.is_broken())
+
+		if e_style == &"boss_levitate":
+			var is_sat: bool = (
+				en.data != null
+				and (
+					en.data.sprite_prefix == "boss_satellite"
+					or en.data.enemy_id == &"boss_satellite"
+					or en.data.enemy_id == &"boss_censor"
+				)
+			)
+			var float_amp: float = 4.8 if is_sat else 2.6
+			var float_y: float = sin(t * 2.1 + e_ph) * float_amp
+			var float_x: float = cos(t * 1.1 + e_ph) * 1.8
+			if e_body != null:
+				e_body.position = e_body_base + Vector2(float_x, float_y)
+			if e_arms_j != null:
+				var e_sway: float = 0.025 if e_arms_broken else 0.055
+				e_arms_j.rotation = sin(t * 2.1 + e_ph + 0.9) * e_sway - (0.18 if e_arms_broken else 0.0)
+				e_arms_j.position = e_arms_base + Vector2(0.0, sin(t * 2.1 + e_ph + 0.9) * 0.9)
+			if e_legs_j != null:
+				e_legs_j.position = e_legs_base + (Vector2.ZERO if is_sat else Vector2(-float_x * 0.5, -float_y * 0.65))
+			if e_shadow != null:
+				var norm_h: float = clampf(-float_y / maxf(0.1, float_amp), -1.0, 1.0)
+				e_shadow.scale = e_sh_sc * (1.0 - norm_h * 0.14)
+				e_shadow.modulate.a = clampf(e_sh_a * (1.0 - norm_h * 0.16), 0.25, 0.9)
+		elif e_style == &"drone_hover":
+			var d_y: float = sin(t * 3.4 + e_ph) * 2.8
+			var d_x: float = cos(t * 1.7 + e_ph) * 1.2
+			if e_body != null:
+				e_body.position = e_body_base + Vector2(d_x, d_y)
+			if e_shadow != null:
+				var d_norm: float = clampf(-d_y / 2.8, -1.0, 1.0)
+				e_shadow.scale = e_sh_sc * (1.0 - d_norm * 0.14)
+				e_shadow.modulate.a = clampf(e_sh_a * (1.0 - d_norm * 0.15), 0.25, 0.9)
+		else:
+			var eb_sin: float = sin(t * 2.4 + e_ph)
+			var eb_bob: float = eb_sin * 1.3
+			if e_body != null:
+				e_body.position = e_body_base + Vector2(0.0, eb_bob)
+				e_body.scale = Vector2(1.0 - eb_sin * 0.014, 1.0 + eb_sin * 0.02)
+			if e_legs_j != null:
+				e_legs_j.position = e_legs_base + Vector2(0.0, -eb_bob)
+			if e_arms_j != null:
+				var es_amp: float = 0.025 if e_arms_broken else 0.06
+				e_arms_j.rotation = sin(t * 2.4 + e_ph + 0.9) * es_amp - (0.18 if e_arms_broken else 0.0)
+				e_arms_j.position = e_arms_base + Vector2(0.0, sin(t * 2.4 + e_ph + 0.9) * 0.7)
+			if e_shadow != null:
+				e_shadow.scale = e_sh_sc * (1.0 + eb_sin * 0.03)
+				e_shadow.modulate.a = e_sh_a
+
+func spawn_broken_part_arc_for_rig(rig: Dictionary, slot: PartData.PartSlot, is_enemy: bool = false) -> Line2D:
+	var joint_key: String = "arms_joint" if slot == PartData.PartSlot.ARMS else "legs_joint"
+	var joint: Node2D = rig.get(joint_key, null) as Node2D
+	if joint == null or not is_instance_valid(joint):
+		joint = rig.get("body_spr", null) as Node2D
+	if joint == null:
+		return null
+	var arc_col: Color = Color(1.0, 0.55, 0.28, 1.0) if is_enemy else Color(0.45, 0.95, 1.0, 1.0)
+	return CombatVFX.spawn_electric_arc(joint, Vector2(0, 0), arc_col, _rng)
+
+func _update_broken_part_arcs(delta: float) -> void:
+	for i: int in range(_cat_rigs.size()):
+		if i >= _party.size():
+			continue
+		var cat: CatMechInstance = _party[i]
+		var rig: Dictionary = _cat_rigs[i]
+		var root: Node2D = rig.get("root", null) as Node2D
+		if root == null or not root.visible or not cat.is_alive():
+			continue
+		var arms_broken: bool = (cat.arms_part != null and cat.arms_part.is_broken())
+		var legs_broken: bool = (cat.legs_part != null and cat.legs_part.is_broken())
+		if not arms_broken and not legs_broken:
+			continue
+		var timer_val: float = float(rig.get("electric_arc_timer", 0.6)) - delta
+		if timer_val <= 0.0:
+			timer_val = _rng.randf_range(0.55, 1.35)
+			if arms_broken and (not legs_broken or _rng.randf() < 0.5):
+				spawn_broken_part_arc_for_rig(rig, PartData.PartSlot.ARMS, false)
+			elif legs_broken:
+				spawn_broken_part_arc_for_rig(rig, PartData.PartSlot.LEGS, false)
+		rig["electric_arc_timer"] = timer_val
+
+	for j: int in range(_enemy_rigs.size()):
+		if j >= _enemies.size():
+			continue
+		var en: EnemyInstance = _enemies[j]
+		var erig: Dictionary = _enemy_rigs[j]
+		var eroot: Node2D = erig.get("root", null) as Node2D
+		if eroot == null or not eroot.visible or not en.is_alive() or not en.is_modular():
+			continue
+		var e_arms_broken: bool = (en.arms_part != null and en.arms_part.is_broken())
+		var e_legs_broken: bool = (en.legs_part != null and en.legs_part.is_broken())
+		if not e_arms_broken and not e_legs_broken:
+			continue
+		var e_timer_val: float = float(erig.get("electric_arc_timer", 0.65)) - delta
+		if e_timer_val <= 0.0:
+			e_timer_val = _rng.randf_range(0.55, 1.35)
+			if e_arms_broken and (not e_legs_broken or _rng.randf() < 0.5):
+				spawn_broken_part_arc_for_rig(erig, PartData.PartSlot.ARMS, true)
+			elif e_legs_broken:
+				spawn_broken_part_arc_for_rig(erig, PartData.PartSlot.LEGS, true)
+		erig["electric_arc_timer"] = e_timer_val
+
+func _get_rig_part_world_pos(rig: Dictionary, slot: PartData.PartSlot) -> Vector2:
+	var fallback: Vector2 = rig.get("base_pos", Vector2.ZERO) as Vector2
+	var root: Node2D = rig.get("root", null) as Node2D
+	if root != null and is_instance_valid(root):
+		fallback = root.position
+	if slot == PartData.PartSlot.ARMS and rig.get("arms_joint") != null:
+		var aj: Node2D = rig["arms_joint"] as Node2D
+		if is_instance_valid(aj):
+			return fallback + (aj.position if root == null else (aj.global_position - root.global_position))
+	elif slot == PartData.PartSlot.LEGS and rig.get("legs_joint") != null:
+		var lj: Node2D = rig["legs_joint"] as Node2D
+		if is_instance_valid(lj):
+			return fallback + (lj.position if root == null else (lj.global_position - root.global_position))
+	elif rig.get("body_spr") != null:
+		var bs: Node2D = rig["body_spr"] as Node2D
+		if is_instance_valid(bs):
+			return fallback + bs.position
+	return fallback
+
 func _trigger_screenshake(intensity: float = 7.0, duration: float = 0.22) -> void:
 	if _shake_tween != null and _shake_tween.is_valid():
 		_shake_tween.kill()
@@ -628,7 +918,8 @@ func _play_cat_attack_recoil(cat_index: int) -> void:
 	var base_pos: Vector2 = rig["base_pos"] as Vector2
 	var body_spr: Sprite2D = rig["body_spr"] as Sprite2D
 
-	var tw: Tween = create_tween()
+	var tw: Tween = root.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
 	# Отдача назад при выстреле/ударе кота (Issue #11)
 	tw.tween_property(root, "position:x", base_pos.x - 10.0, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if body_spr != null:
@@ -645,7 +936,8 @@ func _play_enemy_attack_recoil(enemy_index: int) -> void:
 	var base_pos: Vector2 = rig["base_pos"] as Vector2
 	var body_spr: Sprite2D = rig["body_spr"] as Sprite2D
 
-	var tw: Tween = create_tween()
+	var tw: Tween = root.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
 	# Отдача назад для врага (смотрит влево -> отдача вправо)
 	tw.tween_property(root, "position:x", base_pos.x + 10.0, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if body_spr != null:
@@ -661,7 +953,8 @@ func _play_rig_hurt(rig: Dictionary, intensity: float = 6.0, target_part: PartDa
 		return
 
 	# Встряска спрайта при получении урона (Issue #11)
-	var tw: Tween = create_tween()
+	var tw: Tween = root.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
 	tw.tween_property(root, "position", base_pos + Vector2(-intensity, 0), 0.03)
 	tw.tween_property(root, "position", base_pos + Vector2(intensity * 0.8, -1), 0.03)
 	tw.tween_property(root, "position", base_pos + Vector2(-intensity * 0.4, 1), 0.03)
@@ -712,7 +1005,8 @@ func _play_sprite_hit_flash(
 		return
 	var mat: ShaderMaterial = ShaderLibrary.create_hit_flash_material(flash_color, 1.0)
 	_start_sprite_transient_fx(spr, mat)
-	var tw: Tween = create_tween()
+	var tw: Tween = spr.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
 	if peak_sec > 0.0:
 		tw.tween_interval(peak_sec)
 	tw.tween_property(mat, "shader_parameter/flash_amount", 0.0, maxf(0.02, fade_sec)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -727,7 +1021,8 @@ func _play_sprite_glitch(spr: Sprite2D, peak_intensity: float = 0.85, duration: 
 		return
 	var mat: ShaderMaterial = ShaderLibrary.create_glitch_material(peak_intensity)
 	_start_sprite_transient_fx(spr, mat)
-	var tw: Tween = create_tween()
+	var tw: Tween = spr.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
 	tw.tween_interval(0.12)
 	tw.tween_property(mat, "shader_parameter/intensity", 0.0, maxf(0.05, duration)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	spr.set_meta(&"_transient_fx_tween", tw)
@@ -950,6 +1245,19 @@ func _spawn_cat_rigs() -> void:
 		root.position = positions[i % positions.size()]
 		_cats_stage.add_child(root)
 
+		var idle_style: StringName = &"standard"
+		var shadow_alpha: float = 0.62
+		var legs_pid: StringName = cat.legs_part.data.part_id if (cat.legs_part != null and cat.legs_part.data != null) else &""
+		if cat.cat_id == &"COCK" or legs_pid == &"cock_legs":
+			idle_style = &"hover"
+			shadow_alpha = 0.52
+		elif cat.cat_id == &"MULE" or legs_pid == &"mule_legs" or legs_pid == &"titan_legs":
+			idle_style = &"treads"
+
+		var shadow_scale: Vector2 = Vector2(0.88, 0.72)
+		var shadow_spr: Sprite2D = CombatVFX.create_contact_shadow(Vector2(0, 23), shadow_scale, shadow_alpha)
+		root.add_child(shadow_spr)
+
 		# Спрайт Корпуса (Body) - центральный опорный узел
 		var body_spr: Sprite2D = Sprite2D.new()
 		body_spr.name = "BodySprite"
@@ -1038,6 +1346,15 @@ func _spawn_cat_rigs() -> void:
 		_cat_rigs.append({
 			"root": root,
 			"base_pos": positions[i % positions.size()],
+			"shadow_spr": shadow_spr,
+			"shadow_base_scale": shadow_scale,
+			"shadow_base_alpha": shadow_alpha,
+			"idle_style": idle_style,
+			"phase": float(i) * 1.37 + 0.35,
+			"body_base_pos": body_spr.position,
+			"arms_base_pos": arms_joint.position,
+			"legs_base_pos": legs_joint.position,
+			"electric_arc_timer": _rng.randf_range(0.45, 1.1),
 			"body_spr": body_spr,
 			"arms_joint": arms_joint,
 			"arms_spr": arms_spr,
@@ -1058,6 +1375,9 @@ func _spawn_cat_rigs() -> void:
 	_pyramid_sprite.position = Vector2(112, 148)
 	_pyramid_sprite.texture = load("res://assets/sprites/cats/bremen_pyramid.png") as Texture2D
 	_pyramid_sprite.visible = false
+	_pyramid_shadow = CombatVFX.create_contact_shadow(Vector2(0, 44), Vector2(1.45, 1.05), 0.65)
+	_pyramid_shadow.show_behind_parent = true
+	_pyramid_sprite.add_child(_pyramid_shadow)
 	var pyr_glow: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
 		ShaderLibrary.GLOW_ORB_TEX_PATH,
 		Color(0.35, 0.95, 1.0, 0.65),
@@ -1085,6 +1405,29 @@ func _spawn_enemy_rigs() -> void:
 		root.name = "EnemyRig_" + str(i)
 		root.position = positions[i % positions.size()]
 		_enemies_stage.add_child(root)
+
+		var en_prefix: String = en.data.sprite_prefix if en.data != null else ""
+		var e_idle_style: StringName = &"standard"
+		var e_shadow_pos: Vector2 = Vector2(0, 22)
+		var e_shadow_scale: Vector2 = Vector2(1.0, 0.75)
+		var e_shadow_alpha: float = 0.62
+		if en.data != null and en.data.is_boss:
+			e_idle_style = &"boss_levitate"
+			e_shadow_pos = Vector2(0, 39 if (en_prefix == "boss_satellite" or en.data.enemy_id == &"boss_censor") else 36)
+			e_shadow_scale = Vector2(1.85, 1.25)
+			e_shadow_alpha = 0.66
+		elif en.is_modular():
+			e_idle_style = &"standard"
+			e_shadow_pos = Vector2(0, 30)
+			e_shadow_scale = Vector2(1.35, 0.95)
+		elif en_prefix == "scrap_drone" or en_prefix == "spectre_drone" or en_prefix == "core_sentinel":
+			e_idle_style = &"drone_hover"
+			e_shadow_pos = Vector2(0, 24)
+			e_shadow_scale = Vector2(0.92, 0.72)
+			e_shadow_alpha = 0.52
+
+		var e_shadow_spr: Sprite2D = CombatVFX.create_contact_shadow(e_shadow_pos, e_shadow_scale, e_shadow_alpha)
+		root.add_child(e_shadow_spr)
 
 		var body_spr: Sprite2D = Sprite2D.new()
 		body_spr.name = "BodySprite"
@@ -1157,7 +1500,6 @@ func _spawn_enemy_rigs() -> void:
 			if ResourceLoader.exists(sp_path):
 				body_spr.texture = load(sp_path) as Texture2D
 
-		var en_prefix: String = en.data.sprite_prefix if en.data != null else ""
 		var en_eye_glows: Array[Sprite2D] = ShaderLibrary.attach_eye_glows(
 			body_spr,
 			ShaderLibrary.get_enemy_eye_glow_specs(en_prefix)
@@ -1175,6 +1517,15 @@ func _spawn_enemy_rigs() -> void:
 		_enemy_rigs.append({
 			"root": root,
 			"base_pos": positions[i % positions.size()],
+			"shadow_spr": e_shadow_spr,
+			"shadow_base_scale": e_shadow_scale,
+			"shadow_base_alpha": e_shadow_alpha,
+			"idle_style": e_idle_style,
+			"phase": float(i) * 1.61 + 0.75,
+			"body_base_pos": body_spr.position,
+			"arms_base_pos": arms_joint.position if arms_joint != null else Vector2(-2, 2),
+			"legs_base_pos": legs_joint.position if legs_joint != null else Vector2(0, 16),
+			"electric_arc_timer": _rng.randf_range(0.45, 1.1),
 			"body_spr": body_spr,
 			"arms_joint": arms_joint,
 			"arms_spr": arms_spr,
@@ -2031,6 +2382,8 @@ func _distribute_pyramid_damage_on_undock() -> Dictionary:
 		EventBus.cat_part_damaged.emit(c_inst.cat_id, int(sl), dmg, p_inst.current_hp)
 		if (not was_broken) and p_inst.is_broken():
 			EventBus.cat_part_destroyed.emit(c_inst.cat_id, int(sl))
+			if _vfx_layer != null and c_idx < _cat_rigs.size():
+				CombatVFX.spawn_part_debris_burst(_vfx_layer, _get_rig_part_world_pos(_cat_rigs[c_idx], sl), sl, false)
 
 	_pyramid_damage_taken = 0
 	return {"total_distributed": actual_distributed, "per_cat_damage": per_cat_damage}
@@ -2526,10 +2879,11 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 		attacker_pos = _pyramid_sprite.position
 	elif _active_cat_index >= 0 and _active_cat_index < _cat_rigs.size():
 		attacker_pos = (_cat_rigs[_active_cat_index]["root"] as Node2D).position
-	var beam_col: Color = Color(1.0, 0.9, 0.3, 0.98) if is_crit_sync else Color(0.35, 0.96, 1.0, 0.95)
+	var vfx_parent: Node = _vfx_layer if _vfx_layer != null else self
 
 	if sk.target_type == SkillData.TargetType.ALL_ALLIES or sk.target_type == SkillData.TargetType.SELF:
 		AudioManager.play_sfx("heal")
+		var ally_positions: Array[Vector2] = []
 		for a_i: int in range(_party.size()):
 			var ally: CatMechInstance = _party[a_i]
 			if not ally.is_alive():
@@ -2547,13 +2901,20 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 
 			if a_i < _cat_rigs.size():
 				var ally_pos: Vector2 = (_cat_rigs[a_i]["root"] as Node2D).position
+				ally_positions.append(ally_pos)
 				if h_amt > 0:
 					spawn_damage_number(ally_pos, "+" + str(h_amt) + " HP", Color(0.35, 1.0, 0.55), false)
 				if sh_amt > 0:
 					spawn_damage_number(ally_pos + Vector2(0, -10 if h_amt > 0 else 0), "+ЩИТ " + str(sh_amt), Color(0.35, 0.85, 1.0), false)
+		CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos, ally_positions, is_crit_sync, false)
 		log_parts.append("Поддержка отряда выполнена!")
 	elif sk.target_type == SkillData.TargetType.ALL_ENEMIES:
 		AudioManager.play_sfx("laser")
+		var aoe_target_positions: Array[Vector2] = []
+		for e_pos_idx: int in range(_enemies.size()):
+			if _enemies[e_pos_idx].is_alive() and e_pos_idx < _enemy_rigs.size():
+				aoe_target_positions.append((_enemy_rigs[e_pos_idx]["root"] as Node2D).position)
+		CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), aoe_target_positions, is_crit_sync, false)
 		var finisher_target: EnemyInstance = null
 		for e_idx: int in range(_enemies.size()):
 			var en: EnemyInstance = _enemies[e_idx]
@@ -2573,7 +2934,6 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_ej: Dictionary = _enemy_rigs[e_idx]
 					var epos_ej: Vector2 = (erig_ej["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos_ej, beam_col, is_crit_sync)
 					_play_rig_glitch(erig_ej, 0.95, 0.45)
 					spawn_damage_number(epos_ej, alert_text_aoe, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(7.0, 0.35)
@@ -2600,7 +2960,6 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig_imm: Dictionary = _enemy_rigs[e_idx]
 					var epos_imm: Vector2 = (erig_imm["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos_imm, beam_col, is_crit_sync)
 					_play_rig_glitch(erig_imm, 0.95, 0.45)
 					spawn_damage_number(epos_imm, alert_imm, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(4.0, 0.2)
@@ -2613,7 +2972,6 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
 					_play_rig_hurt(erig, 5.0, PartData.PartSlot.BODY, is_crit_sync)
 					spawn_damage_number(epos, ("КРИТ! -" if is_crit_sync else "-") + str(dealt_dmg), Color(1.0, 0.9, 0.25) if is_crit_sync else Color(1.0, 0.35, 0.35), is_crit_sync)
 					_emit_spark_burst(epos, 16 if is_crit_sync else 8)
@@ -2630,6 +2988,9 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 
 			if bool(res.get("finisher_triggered", false)) or (en.final_boss_controller != null and en.final_boss_controller.is_finisher_ready and not en.final_boss_controller.finisher_succeeded):
 				finisher_target = en
+
+		if is_crit_sync:
+			trigger_hitstop(0.05)
 
 		if finisher_target != null:
 			_log_label.text = "ФИНАЛЬНЫЙ АККОРД! ВЫПОЛНИТЕ РИТМ-ДОБИВАНИЕ ВСЕМ АНСАМБЛЕМ!"
@@ -2672,7 +3033,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
+					CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), [epos], is_crit_sync, false)
 					_play_rig_glitch(erig, 0.95, 0.45)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(7.0, 0.35)
@@ -2700,23 +3061,26 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_sync)
+					CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), [epos], is_crit_sync, false)
 					_play_rig_glitch(erig, 0.95, 0.45)
 					spawn_damage_number(epos, alert_text, Color(1.0, 0.25, 0.4), true)
 					_trigger_screenshake(4.0, 0.2)
 				log_parts.append(target_en.data.enemy_name + ": 0 УРОНА! МУЗЫКА СЛИШКОМ СЛАБАЯ!")
 			else:
 				_apply_skill_status_to_enemy(target_en, sk, multiplier)
-				var slot_str: String = PartData.slot_to_russian(hit_res["slot"] as PartData.PartSlot)
+				var hit_slot: PartData.PartSlot = hit_res["slot"] as PartData.PartSlot
+				var slot_str: String = PartData.slot_to_russian(hit_slot)
 				var dealt_dmg: int = int(hit_res["damage"])
 				log_parts.append(target_en.data.enemy_name + " (" + slot_str + "): -" + str(dealt_dmg) + " HP")
 
 				var is_crit_hit: bool = is_crit_sync or bool(hit_res["triggered_mark"])
+				var part_world_pos: Vector2 = Vector2(455, 132)
 				if actual_e_idx < _enemy_rigs.size():
 					var erig: Dictionary = _enemy_rigs[actual_e_idx]
 					var epos: Vector2 = (erig["root"] as Node2D).position
-					_spawn_additive_laser_beam(attacker_pos + Vector2(14, -4), epos, beam_col, is_crit_hit)
-					_play_rig_hurt(erig, 6.0, hit_res["slot"] as PartData.PartSlot, is_crit_hit)
+					part_world_pos = _get_rig_part_world_pos(erig, hit_slot)
+					CombatVFX.spawn_skill_vfx(vfx_parent, sk.skill_id, attacker_pos + Vector2(14, -4), [part_world_pos], is_crit_hit, false)
+					_play_rig_hurt(erig, 6.0, hit_slot, is_crit_hit)
 					var d_text: String = ("КРИТ! -" if is_crit_hit else "-") + str(dealt_dmg)
 					var d_col: Color = Color(1.0, 0.9, 0.25) if is_crit_hit else Color(1.0, 0.35, 0.35)
 					spawn_damage_number(epos, d_text, d_col, is_crit_hit)
@@ -2737,17 +3101,22 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 					AudioManager.play_sfx("part_break")
 					EventBus.enemy_part_destroyed.emit(actual_e_idx, int(hit_res["slot"]))
 					log_parts.append("ДЕТАЛЬ [" + slot_str + "] ОТСТРЕЛЕНА!")
-					# Тряска экрана и искры при взрыве детали (Issue #11)
+					# Тряска экрана, разлёт обломков и Hitstop при взрыве детали (Issue #11 / #62)
 					_trigger_screenshake(9.0, 0.3)
+					trigger_hitstop(0.06)
 					if actual_e_idx < _enemy_rigs.size():
 						var epos: Vector2 = (_enemy_rigs[actual_e_idx]["root"] as Node2D).position
+						CombatVFX.spawn_part_debris_burst(vfx_parent, part_world_pos, hit_slot, true)
 						_emit_spark_burst(epos, 28)
 						spawn_damage_number(epos + Vector2(0, -14), "СЛОМАН!", Color(1.0, 0.25, 0.25), true)
-				elif not target_en.is_alive():
-					_trigger_screenshake(8.0, 0.25)
-					if actual_e_idx < _enemy_rigs.size():
-						var epos: Vector2 = (_enemy_rigs[actual_e_idx]["root"] as Node2D).position
-						_emit_spark_burst(epos, 26)
+				else:
+					if is_crit_sync:
+						trigger_hitstop(0.05)
+					if not target_en.is_alive():
+						_trigger_screenshake(8.0, 0.25)
+						if actual_e_idx < _enemy_rigs.size():
+							var epos: Vector2 = (_enemy_rigs[actual_e_idx]["root"] as Node2D).position
+							_emit_spark_burst(epos, 26)
 
 			# Проверка активации 4-нотного добивания (Ensemble Finisher, Issue #30)
 			if bool(hit_res.get("finisher_triggered", false)) or (target_en.final_boss_controller != null and target_en.final_boss_controller.is_finisher_ready and not target_en.final_boss_controller.finisher_succeeded):
@@ -2819,7 +3188,9 @@ func _begin_enemy_turn(enemy_index: int) -> void:
 				else Vector2(112, 148)
 			)
 		)
-		_spawn_additive_laser_beam(atk_epos + Vector2(-14, -4), def_pos, Color(1.0, 0.32, 0.42, 0.92), false)
+		var e_vfx_parent: Node = _vfx_layer if _vfx_layer != null else self
+		var e_skill_id: StringName = _enemy_skill.skill_id if _enemy_skill != null else &"enemy_laser_barrage"
+		CombatVFX.spawn_skill_vfx(e_vfx_parent, e_skill_id, atk_epos + Vector2(-14, -4), [def_pos], false, true)
 		var is_sat_enemy: bool = (
 			en.data != null
 			and (
@@ -2937,10 +3308,13 @@ func _on_dodge_part_hit(slot: PartData.PartSlot, raw_damage: int) -> void:
 		AudioManager.play_sfx("part_break")
 		EventBus.cat_part_destroyed.emit(defender.cat_id, int(actual_slot))
 		_log_label.text += " ДЕТАЛЬ [" + s_name + "] РАЗРУШЕНА!"
-		# Тряска экрана и искры при взрыве детали (Issue #11)
+		# Тряска экрана, разлёт обломков и Hitstop при взрыве детали (Issue #11 / #62)
 		_trigger_screenshake(9.0, 0.3)
+		trigger_hitstop(0.055)
 		if _defending_cat_index < _cat_rigs.size():
 			var cpos: Vector2 = (_cat_rigs[_defending_cat_index]["root"] as Node2D).position
+			var part_pos: Vector2 = _get_rig_part_world_pos(_cat_rigs[_defending_cat_index], actual_slot)
+			CombatVFX.spawn_part_debris_burst(_vfx_layer if _vfx_layer != null else self, part_pos, actual_slot, false)
 			_emit_spark_burst(cpos, 28)
 			spawn_damage_number(cpos + Vector2(0, -14), "СЛОМАН!", Color(1.0, 0.25, 0.25), true)
 
