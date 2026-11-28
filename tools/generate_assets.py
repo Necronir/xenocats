@@ -1326,31 +1326,693 @@ def generate_ui_and_dodge() -> None:
     icon.save(os.path.join(PROJECT_DIR, "icon.png"))
 
 
+def _lerp_rgb(c0: tuple[int, int, int], c1: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    t_clamped = max(0.0, min(1.0, t))
+    return (
+        int(round(c0[0] + (c1[0] - c0[0]) * t_clamped)),
+        int(round(c0[1] + (c1[1] - c0[1]) * t_clamped)),
+        int(round(c0[2] + (c1[2] - c0[2]) * t_clamped)),
+    )
+
+
+def _dither_palette_pixel(
+    c0: tuple[int, int, int],
+    c1: tuple[int, int, int],
+    t: float,
+    x: int,
+    y: int,
+) -> tuple[int, int, int, int]:
+    t_clamped = max(0.0, min(1.0, t))
+    threshold = (BAYER_2X2[y & 1][x & 1] + 0.5) / 4.0
+    col = c1 if t_clamped > threshold else c0
+    return (col[0], col[1], col[2], 255)
+
+
+def _put_px_wrap(img: Image.Image, x: int, y: int, col) -> None:
+    if 0 <= y < img.height:
+        img.putpixel((x % img.width, y), _rgba(col))
+
+
+def _blend_px_wrap(img: Image.Image, x: int, y: int, col, alpha: float) -> None:
+    if 0 <= y < img.height:
+        blend_px(img, x % img.width, y, col, alpha)
+
+
+def _rect_wrap(img: Image.Image, x0: int, y0: int, x1: int, y1: int, col) -> None:
+    c = _rgba(col)
+    for y in range(max(0, y0), min(img.height - 1, y1) + 1):
+        for x in range(x0, x1 + 1):
+            img.putpixel((x % img.width, y), c)
+
+
+def _line_wrap(img: Image.Image, x0: int, y0: int, x1: int, y1: int, col) -> None:
+    dx = abs(x1 - x0)
+    dy = abs(y1 - y0)
+    sx = 1 if x0 < x1 else -1
+    sy = 1 if y0 < y1 else -1
+    err = dx - dy
+    cx, cy = x0, y0
+    c = _rgba(col)
+    while True:
+        _put_px_wrap(img, cx, cy, c)
+        if cx == x1 and cy == y1:
+            break
+        e2 = 2 * err
+        if e2 > -dy:
+            err -= dy
+            cx += sx
+        if e2 < dx:
+            err += dx
+            cy += sy
+
+
+def _draw_fachwerk_building(
+    img: Image.Image,
+    x0: int,
+    w: int,
+    top_y: int,
+    horizon_y: int,
+    wall_col: tuple[int, int, int],
+    roof_col: tuple[int, int, int],
+    timber_col: tuple[int, int, int],
+    win_col: tuple[int, int, int],
+    seed_val: int,
+    gable_h: int = 12,
+    window_prob: float = 0.25,
+    chimney: bool = False,
+) -> None:
+    """Draws a subdued Hanseatic half-timbered (fachwerk) industrial silhouette on the city layer."""
+    rng = random.Random(seed_val)
+    x1 = x0 + w - 1
+    eave_y = min(horizon_y - 6, top_y + gable_h)
+    cx = x0 + w // 2
+
+    # Pitched gable roof
+    for y in range(top_y, eave_y):
+        progress = (y - top_y) / max(1, eave_y - top_y)
+        half_span = max(1, int(round((w * 0.52) * progress)))
+        rx0 = cx - half_span
+        rx1 = cx + half_span
+        for x in range(rx0, rx1 + 1):
+            c = roof_col
+            if x == rx0 or y == top_y:
+                c = _lerp_rgb(roof_col, (255, 255, 255), 0.08)
+            elif x == rx1:
+                c = _lerp_rgb(roof_col, (0, 0, 0), 0.18)
+            _put_px_wrap(img, x, y, c)
+
+    # Chimney on roof
+    if chimney and w >= 20:
+        ch_x = x0 + (w // 4 if seed_val % 2 == 0 else (3 * w) // 4 - 3)
+        _rect_wrap(img, ch_x, max(92, top_y - 6), ch_x + 3, top_y + 4, timber_col)
+        _rect_wrap(img, ch_x - 1, max(92, top_y - 6), ch_x + 4, max(92, top_y - 5), roof_col)
+
+    # Lower wall body
+    _rect_wrap(img, x0, eave_y, x1, horizon_y - 1, wall_col)
+
+    # Subtle fachwerk timber beams (horizontal tie beams + vertical posts + diagonal braces)
+    _rect_wrap(img, x0, eave_y, x1, eave_y, timber_col)
+    if horizon_y - eave_y > 16:
+        mid_y = eave_y + (horizon_y - eave_y) // 2
+        _rect_wrap(img, x0, mid_y, x1, mid_y, timber_col)
+        for bx in range(x0, x1 + 1, max(6, w // 3)):
+            _rect_wrap(img, bx, eave_y, bx, horizon_y - 1, timber_col)
+        # Diagonal brace in upper bay
+        _line_wrap(img, x0 + 2, eave_y + 1, min(x1 - 1, x0 + 8), mid_y - 1, timber_col)
+        _line_wrap(img, x1 - 2, eave_y + 1, max(x0 + 1, x1 - 8), mid_y - 1, timber_col)
+
+    # Sparse small dim windows (2x3)
+    for wy in range(eave_y + 3, horizon_y - 6, 9):
+        for wx in range(x0 + 4, x1 - 4, 8):
+            if rng.random() < window_prob:
+                _rect_wrap(img, wx, wy, wx + 1, wy + 2, win_col)
+
+
 def generate_backgrounds() -> None:
+    """Generates multi-layer 640x360 pixel-art biome backgrounds + composite fallbacks (Issue #60)."""
     bg_dir = os.path.join(ROOT, "sprites", "backgrounds")
     ensure_dir(bg_dir)
-    bgs = [
-        ("bg_sector1", (26, 22, 20), (52, 38, 30), (210, 120, 50)),
-        ("bg_sector2", (20, 24, 32), (38, 44, 62), (230, 70, 110)),
-        ("bg_sector3", (14, 20, 36), (26, 42, 76), (70, 230, 255)),
-        ("bg_sector4", (12, 18, 36), (24, 38, 70), (60, 210, 255)),
-        ("bg_hub", (22, 26, 30), (42, 50, 58), (255, 180, 60)),
-    ]
-    for name, sky, ground, accent in bgs:
-        img = Image.new("RGBA", (640, 360), (*sky, 255))
-        d = ImageDraw.Draw(img)
-        # Distant skyline silhouettes
-        random.seed(name)
-        for x in range(0, 640, 32):
-            h = random.randint(90, 180)
-            d.rectangle([x, 220 - h, x + 28, 220], fill=(sky[0] + 10, sky[1] + 10, sky[2] + 14, 255))
-        # Bremen-4 Relay Spire on horizon
-        d.polygon([(310, 220), (320, 35), (330, 220)], fill=(45, 55, 70, 255))
-        d.ellipse([317, 32, 323, 38], fill=(*accent, 255))
-        # Ground plane
-        d.rectangle([0, 220, 640, 360], fill=(*ground, 255))
-        d.line([(0, 220), (640, 220)], fill=(*accent, 255), width=2)
-        img.save(os.path.join(bg_dir, f"{name}.png"))
+
+    W, H = 640, 360
+    HORIZON_Y = 148
+    TOWER_ORIGIN_Y = 28
+    TOWER_W, TOWER_H = 160, 120
+
+    # Per-biome restrained pixel-art palettes (low contrast so foreground units & HUD stay legible)
+    specs = {
+        "sector1": {
+            "sky_stops": [(16, 15, 20), (28, 22, 24), (44, 30, 26), (58, 37, 28)],
+            "glow_col": (165, 86, 40),
+            "cloud_dark": (34, 25, 24),
+            "cloud_light": (66, 44, 34),
+            "cloud_alpha": 105,
+            "far_col": (22, 18, 22),
+            "wall_col": (34, 26, 25),
+            "roof_col": (26, 20, 22),
+            "timber_col": (20, 15, 16),
+            "win_col": (145, 92, 46),
+            "ground_base": (36, 27, 22),
+            "ground_hi": (48, 36, 28),
+            "ground_lo": (22, 17, 15),
+            "curb_col": (56, 42, 32),
+            "accent": (210, 120, 50),
+            "tower_dark": (24, 22, 26),
+            "tower_mid": (42, 38, 44),
+            "tower_hi": (66, 58, 62),
+            "tower_base_w": 26,
+            "beacon_local_y": 40,
+            "decks": (58, 82),
+            "has_dishes": False,
+        },
+        "sector2": {
+            "sky_stops": [(14, 15, 26), (22, 20, 36), (34, 25, 48), (48, 30, 56)],
+            "glow_col": (140, 48, 86),
+            "cloud_dark": (26, 22, 38),
+            "cloud_light": (54, 34, 62),
+            "cloud_alpha": 100,
+            "far_col": (19, 18, 30),
+            "wall_col": (28, 25, 40),
+            "roof_col": (22, 19, 34),
+            "timber_col": (16, 14, 24),
+            "win_col": (150, 72, 112),
+            "ground_base": (26, 28, 40),
+            "ground_hi": (37, 39, 54),
+            "ground_lo": (17, 18, 28),
+            "curb_col": (46, 42, 60),
+            "accent": (225, 75, 125),
+            "tower_dark": (22, 24, 38),
+            "tower_mid": (38, 42, 62),
+            "tower_hi": (60, 66, 92),
+            "tower_base_w": 30,
+            "beacon_local_y": 36,
+            "decks": (54, 80),
+            "has_dishes": True,
+        },
+        "sector3": {
+            "sky_stops": [(11, 16, 30), (15, 23, 44), (20, 34, 60), (26, 46, 76)],
+            "glow_col": (46, 136, 175),
+            "cloud_dark": (18, 28, 50),
+            "cloud_light": (34, 54, 82),
+            "cloud_alpha": 95,
+            "far_col": (15, 22, 38),
+            "wall_col": (22, 32, 52),
+            "roof_col": (18, 26, 44),
+            "timber_col": (13, 18, 32),
+            "win_col": (62, 156, 184),
+            "ground_base": (22, 31, 50),
+            "ground_hi": (32, 44, 68),
+            "ground_lo": (14, 20, 34),
+            "curb_col": (40, 58, 86),
+            "accent": (70, 220, 245),
+            "tower_dark": (18, 28, 46),
+            "tower_mid": (32, 48, 74),
+            "tower_hi": (54, 82, 118),
+            "tower_base_w": 36,
+            "beacon_local_y": 32,
+            "decks": (48, 72, 96),
+            "has_dishes": True,
+        },
+        "sector4": {
+            "sky_stops": [(9, 13, 28), (14, 18, 40), (20, 26, 56), (28, 34, 70)],
+            "glow_col": (56, 128, 185),
+            "cloud_dark": (16, 22, 46),
+            "cloud_light": (34, 46, 82),
+            "cloud_alpha": 96,
+            "far_col": (14, 18, 36),
+            "wall_col": (20, 26, 48),
+            "roof_col": (16, 20, 40),
+            "timber_col": (11, 14, 28),
+            "win_col": (68, 165, 205),
+            "ground_base": (20, 25, 44),
+            "ground_hi": (30, 38, 64),
+            "ground_lo": (13, 16, 30),
+            "curb_col": (42, 56, 88),
+            "accent": (80, 205, 255),
+            "tower_dark": (16, 24, 44),
+            "tower_mid": (30, 46, 78),
+            "tower_hi": (56, 84, 130),
+            "tower_base_w": 42,
+            "beacon_local_y": 31,
+            "decks": (46, 70, 94),
+            "has_dishes": True,
+        },
+        "hub": {
+            "sky_stops": [(16, 20, 28), (22, 27, 38), (31, 35, 48), (44, 42, 50)],
+            "glow_col": (175, 118, 48),
+            "cloud_dark": (26, 30, 42),
+            "cloud_light": (52, 50, 58),
+            "cloud_alpha": 88,
+            "far_col": (20, 24, 32),
+            "wall_col": (30, 34, 44),
+            "roof_col": (24, 27, 36),
+            "timber_col": (16, 18, 26),
+            "win_col": (170, 124, 56),
+            "ground_base": (30, 34, 40),
+            "ground_hi": (42, 47, 54),
+            "ground_lo": (20, 23, 28),
+            "curb_col": (54, 56, 62),
+            "accent": (235, 170, 62),
+            "tower_dark": (24, 28, 36),
+            "tower_mid": (40, 46, 58),
+            "tower_hi": (62, 70, 86),
+            "tower_base_w": 20,
+            "beacon_local_y": 46,
+            "decks": (66, 90),
+            "has_dishes": False,
+        },
+    }
+
+    for name, cfg in specs.items():
+        rng = random.Random(f"bg_{name}_v60")
+
+        # ---------------------------------------------------------------------
+        # 1. SKY LAYER (640x360, opaque RGBA with 4-stop Bayer-dithered gradient)
+        # ---------------------------------------------------------------------
+        sky_img = Image.new("RGBA", (W, H), (*cfg["sky_stops"][0], 255))
+        stops = cfg["sky_stops"]
+        glow_col = cfg["glow_col"]
+        accent = cfg["accent"]
+        for y in range(H):
+            if y < HORIZON_Y + 14:
+                u = min(1.0, y / float(HORIZON_Y))
+                seg_f = u * 3.0
+                idx = min(2, int(math.floor(seg_f)))
+                frac = seg_f - idx
+                c0, c1 = stops[idx], stops[idx + 1]
+            else:
+                c0, c1 = stops[3], stops[3]
+                frac = 0.0
+            for x in range(W):
+                base_px = _dither_palette_pixel(c0, c1, frac, x, y)
+                # Subtle horizon atmospheric glow around tower x=320, y=148
+                if y < HORIZON_Y + 14:
+                    dx_n = (x - 320.0) / 220.0
+                    dy_n = (y - HORIZON_Y) / 74.0
+                    glow_amt = max(0.0, 1.0 - math.sqrt(dx_n * dx_n + dy_n * dy_n)) * 0.24
+                    if name == "sector4" and 24 <= y <= 108:
+                        # Subtle radio aurora ribbons
+                        band = math.sin(2.0 * math.pi * 2.0 * x / W + y * 0.07) * 0.5 + 0.5
+                        glow_amt += band * max(0.0, 1.0 - abs(y - 68) / 42.0) * 0.10
+                    if glow_amt > 0.01:
+                        r = int(min(255, base_px[0] * (1.0 - glow_amt) + glow_col[0] * glow_amt))
+                        g = int(min(255, base_px[1] * (1.0 - glow_amt) + glow_col[1] * glow_amt))
+                        b = int(min(255, base_px[2] * (1.0 - glow_amt) + glow_col[2] * glow_amt))
+                        sky_img.putpixel((x, y), (r, g, b, 255))
+                    else:
+                        sky_img.putpixel((x, y), base_px)
+                else:
+                    sky_img.putpixel((x, y), base_px)
+
+        # Distant moon / eclipse disc in upper corner (subtle, restrained luminance)
+        if name in ("hub", "sector1", "sector2"):
+            mx, my = (118, 44) if name != "sector2" else (512, 46)
+            m_col = _lerp_rgb(stops[1], glow_col, 0.36)
+            m_hi = _lerp_rgb(stops[2], glow_col, 0.52)
+            for dy in range(-10, 11):
+                for dx in range(-10, 11):
+                    d2 = dx * dx + dy * dy
+                    if d2 <= 81:
+                        # Crescent shadow cutout
+                        if name == "sector2" and (dx - 4) * (dx - 4) + (dy + 2) * (dy + 2) <= 56:
+                            continue
+                        col = m_hi if (dx + dy) < -2 else m_col
+                        blend_px(sky_img, mx + dx, my + dy, col, 0.55)
+
+        # Sparse dim stars / dust specks in upper sky
+        star_count = 36 if name in ("hub", "sector3", "sector4") else 20
+        for _ in range(star_count):
+            sx = rng.randint(6, W - 7)
+            sy = rng.randint(6, 108)
+            s_bright = rng.uniform(0.22, 0.48)
+            s_col = _lerp_rgb(stops[0], (220, 232, 255), s_bright)
+            blend_px(sky_img, sx, sy, s_col, 0.65)
+            if rng.random() < 0.25:
+                blend_px(sky_img, sx + 1, sy, s_col, 0.3)
+
+        sky_img.save(os.path.join(bg_dir, f"bg_{name}_sky.png"))
+
+        # ---------------------------------------------------------------------
+        # 2. CLOUDS LAYER (640x360, transparent RGBA, seamlessly tileable mod 640)
+        # ---------------------------------------------------------------------
+        clouds_img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        c_dark = cfg["cloud_dark"]
+        c_light = cfg["cloud_light"]
+        c_alpha = cfg["cloud_alpha"]
+        cloud_bands = [
+            (38, 12.0, 2, 0.4, 1.0),
+            (74, 14.0, 3, 1.8, 0.9),
+            (114, 10.0, 4, 3.1, 0.75),
+        ]
+        for base_y, amp, freq, phase, alpha_mult in cloud_bands:
+            for x in range(W):
+                theta = (2.0 * math.pi * freq * x) / W + phase
+                top_edge = base_y + amp * math.sin(theta) + (amp * 0.45) * math.sin(theta * 2.0 + 0.9)
+                bot_edge = base_y + 18.0 + (amp * 0.5) * math.cos(theta * 1.0 - 0.5)
+                y0 = max(14, int(math.floor(top_edge)))
+                y1 = min(138, int(math.ceil(bot_edge)))
+                if y1 <= y0:
+                    continue
+                span = float(max(1, y1 - y0))
+                for y in range(y0, y1 + 1):
+                    v = (y - y0) / span
+                    # Feathered Bayer-dithered silhouette
+                    density = math.sin(v * math.pi)
+                    threshold = (BAYER_2X2[y & 1][x & 1] + 0.5) / 4.0
+                    if density < 0.22 or (density < 0.48 and density <= threshold * 0.55):
+                        continue
+                    tone_t = max(0.0, min(1.0, 1.0 - v * 1.15))
+                    col = _lerp_rgb(c_dark, c_light, tone_t)
+                    a = int(c_alpha * alpha_mult * min(1.0, density * 1.35))
+                    clouds_img.putpixel((x, y), (*col, a))
+
+        clouds_img.save(os.path.join(bg_dir, f"bg_{name}_clouds.png"))
+
+        # ---------------------------------------------------------------------
+        # 3. TOWER LAYER (160x120, Bremen-4 Relay Spire, base at y=119 -> viewport y=147)
+        # ---------------------------------------------------------------------
+        tower_img = Image.new("RGBA", (TOWER_W, TOWER_H), (0, 0, 0, 0))
+        dt = ImageDraw.Draw(tower_img)
+        tx_c = TOWER_W // 2
+        base_half = cfg["tower_base_w"] // 2
+        tip_y = int(cfg["beacon_local_y"])
+        t_dark = cfg["tower_dark"]
+        t_mid = cfg["tower_mid"]
+        t_hi = cfg["tower_hi"]
+
+        # Tapered steel lattice silhouette + inner vertical core
+        bottom_y = TOWER_H - 1
+        span_y = max(1, bottom_y - tip_y)
+        for y in range(tip_y + 2, TOWER_H):
+            prog = (y - tip_y) / float(span_y)
+            half_w = max(1, int(round(1.0 + (base_half - 1.0) * (prog ** 1.18))))
+            for x in range(tx_c - half_w, tx_c + half_w + 1):
+                if x == tx_c - half_w or x == tx_c - half_w + 1:
+                    col = t_hi
+                elif x == tx_c + half_w:
+                    col = t_dark
+                elif abs(x - tx_c) <= max(1, half_w // 4):
+                    col = t_mid
+                else:
+                    # Open lattice truss texture
+                    if ((x + y) % 5 == 0) or ((x - y) % 5 == 0):
+                        col = t_mid
+                    else:
+                        continue
+                put_px(tower_img, x, y, (*col, 255))
+
+        # Diagonal X-trusses between decks
+        bay_tops = [tip_y + 10] + list(cfg["decks"]) + [bottom_y]
+        for bi in range(len(bay_tops) - 1):
+            y_a = bay_tops[bi]
+            y_b = bay_tops[bi + 1]
+            p_a = (y_a - tip_y) / float(span_y)
+            p_b = (y_b - tip_y) / float(span_y)
+            hw_a = max(2, int(round(1.0 + (base_half - 1.0) * (p_a ** 1.18))))
+            hw_b = max(2, int(round(1.0 + (base_half - 1.0) * (p_b ** 1.18))))
+            dt.line([(tx_c - hw_a, y_a), (tx_c + hw_b, y_b)], fill=(*t_mid, 255), width=1)
+            dt.line([(tx_c + hw_a, y_a), (tx_c - hw_b, y_b)], fill=(*t_dark, 255), width=1)
+
+        # Broadcast decks & subtle rim highlights
+        for dy in cfg["decks"]:
+            dp = (dy - tip_y) / float(span_y)
+            dhw = max(4, int(round(3.0 + (base_half * 0.72) * dp)))
+            dt.rectangle([tx_c - dhw, dy - 2, tx_c + dhw, dy + 1], fill=(*t_mid, 255), outline=(*t_dark, 255))
+            dt.line([(tx_c - dhw, dy - 2), (tx_c + dhw, dy - 2)], fill=(*t_hi, 255))
+            # Subtle deck indicator pixels
+            put_px(tower_img, tx_c - dhw + 1, dy - 1, (*accent, 210))
+            put_px(tower_img, tx_c + dhw - 1, dy - 1, (*accent, 210))
+
+        # Side parabolic radar dishes (sectors 2, 3, 4)
+        if cfg["has_dishes"]:
+            dish_y = cfg["decks"][0] - 4
+            dt.rectangle([tx_c - 13, dish_y - 2, tx_c - 6, dish_y + 3], fill=(*t_hi, 255))
+            dt.line([(tx_c - 14, dish_y - 4), (tx_c - 14, dish_y + 5)], fill=(*t_mid, 255), width=1)
+            dt.rectangle([tx_c + 6, dish_y + 6, tx_c + 13, dish_y + 11], fill=(*t_hi, 255))
+            dt.line([(tx_c + 14, dish_y + 4), (tx_c + 14, dish_y + 13)], fill=(*t_mid, 255), width=1)
+
+        # Monumental summit dual antennas for sector4
+        if name == "sector4":
+            dt.line([(tx_c - 7, tip_y + 7), (tx_c - 7, tip_y + 18)], fill=(*t_hi, 255), width=1)
+            dt.line([(tx_c + 7, tip_y + 7), (tx_c + 7, tip_y + 18)], fill=(*t_hi, 255), width=1)
+            dt.line([(tx_c, tip_y + 14), (tx_c, bottom_y - 2)], fill=(*accent, 110), width=1)
+
+        # Beacon housing tip at (tx_c, tip_y)
+        dt.rectangle([tx_c - 2, tip_y + 1, tx_c + 2, tip_y + 4], fill=(*t_hi, 255))
+        put_px(tower_img, tx_c, tip_y, (*accent, 255))
+        put_px(tower_img, tx_c - 1, tip_y, (*accent, 180))
+        put_px(tower_img, tx_c + 1, tip_y, (*accent, 180))
+
+        tower_img.save(os.path.join(bg_dir, f"bg_{name}_tower.png"))
+
+        # ---------------------------------------------------------------------
+        # 4. CITY LAYER (640x360, transparent RGBA, seamlessly tileable mod 640)
+        # ---------------------------------------------------------------------
+        city_img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        far_col = cfg["far_col"]
+        wall_col = cfg["wall_col"]
+        roof_col = cfg["roof_col"]
+        timber_col = cfg["timber_col"]
+        win_col = cfg["win_col"]
+
+        # 4a. Far hazy skyline (with central vista dip x=276..364 so tower stays clear)
+        far_x = 0
+        far_idx = 0
+        while far_x < W:
+            bw = 20 if (far_idx % 3 != 0) else 24
+            if far_x + bw > W:
+                bw = W - far_x
+            in_vista = (far_x + bw > 276 and far_x < 364)
+            top_y = rng.randint(130, 138) if in_vista else rng.randint(96, 124)
+            _rect_wrap(city_img, far_x, top_y + 6, far_x + bw - 2, HORIZON_Y - 1, far_col)
+            # Pitched Hanseatic or factory sawtooth silhouette
+            mid_x = far_x + bw // 2
+            for ry in range(top_y, top_y + 6):
+                span = max(1, int((bw * 0.5) * ((ry - top_y) / 6.0)))
+                _rect_wrap(city_img, mid_x - span, ry, mid_x + span, ry, far_col)
+            if not in_vista and rng.random() < 0.35:
+                _rect_wrap(city_img, far_x + 4, max(90, top_y - 10), far_x + 5, top_y + 2, far_col)
+            far_x += bw
+            far_idx += 1
+
+        # 4b. Mid-ground fachwerk & industrial town blocks (leaving central vista x=276..364 open)
+        if name == "hub":
+            # Left valley gables + crashed shuttle Bremen-04 + right gables + troubadour wagon
+            left_blocks = [(0, 32, 114), (30, 30, 118), (58, 28, 122), (558, 36, 118), (596, 42, 112)]
+            for bx, bw, btop in left_blocks:
+                _draw_fachwerk_building(
+                    city_img, bx, bw, btop, HORIZON_Y, wall_col, roof_col, timber_col, win_col,
+                    seed_val=bx * 17 + 1, gable_h=10, window_prob=0.22, chimney=(bx % 2 == 0),
+                )
+            # Crashed shuttle Bremen-04 hull on left-mid horizon (x=96..184)
+            for sx in range(96, 184):
+                prog = (sx - 96) / 88.0
+                hull_top = int(124 + 10 * prog + (4 if sx > 160 else 0))
+                _rect_wrap(city_img, sx, hull_top, sx, HORIZON_Y - 1, wall_col)
+                if sx % 12 == 0:
+                    _rect_wrap(city_img, sx, hull_top, sx, HORIZON_Y - 1, timber_col)
+            # Tilted tail fin & cockpit rim on shuttle
+            for sy in range(112, 126):
+                fin_w = (sy - 112) // 2 + 2
+                _rect_wrap(city_img, 102, sy, 102 + fin_w, sy, roof_col)
+            _rect_wrap(city_img, 152, 130, 166, 134, accent)
+            # Troubadour caravan wagon / camp awning on right-mid horizon (x=458..534)
+            _rect_wrap(city_img, 462, 124, 528, 142, wall_col)
+            _rect_wrap(city_img, 458, 120, 532, 125, roof_col)
+            for ax in range(460, 530, 8):
+                _rect_wrap(city_img, ax, 121, ax + 3, 124, win_col)
+            for wx in (474, 514):
+                _rect_wrap(city_img, wx - 4, 140, wx + 4, 147, timber_col)
+                _put_px_wrap(city_img, wx, 144, accent)
+        else:
+            # Left wing (x=0..274) and right wing (x=366..640)
+            wings = [
+                [(0, 36, 108), (34, 34, 114), (66, 38, 104), (104, 32, 118), (136, 40, 106), (176, 34, 116), (210, 32, 112), (242, 30, 124)],
+                [(368, 30, 124), (398, 34, 112), (432, 38, 106), (470, 34, 116), (504, 36, 104), (540, 34, 114), (574, 34, 110), (608, 32, 116)],
+            ]
+            for wing in wings:
+                for idx_b, (bx, bw, btop) in enumerate(wing):
+                    _draw_fachwerk_building(
+                        city_img,
+                        bx,
+                        bw,
+                        btop,
+                        HORIZON_Y,
+                        wall_col,
+                        roof_col,
+                        timber_col,
+                        win_col,
+                        seed_val=hash(name) + bx * 31 + idx_b,
+                        gable_h=12 if name in ("sector2", "sector4") else 9,
+                        window_prob=0.28 if name == "sector2" else 0.18,
+                        chimney=(idx_b % 2 == 0),
+                    )
+            # Low horizon wall/fence across central vista (x=274..366)
+            _rect_wrap(city_img, 274, 138, 366, HORIZON_Y - 1, timber_col)
+            _rect_wrap(city_img, 274, 137, 366, 137, wall_col)
+
+        # 4c. Biome-specific skyline landmarks
+        if name == "sector1":
+            # Industrial windmills with tilted lattice sails + foundry stacks + scrap crane
+            for wx, wy in ((84, 104), (522, 104)):
+                _rect_wrap(city_img, wx - 5, wy + 8, wx + 5, HORIZON_Y - 1, timber_col)
+                for arm_dx, arm_dy in ((-14, -14), (14, -14), (-14, 14), (14, 14)):
+                    _line_wrap(city_img, wx, wy + 6, wx + arm_dx, wy + 6 + arm_dy, roof_col)
+                    _line_wrap(city_img, wx + arm_dx // 2, wy + 6 + arm_dy // 2, wx + arm_dx // 2 + 3, wy + 6 + arm_dy // 2 - 2, wall_col)
+            # Scrap-yard crane arm
+            _line_wrap(city_img, 224, HORIZON_Y - 1, 224, 102, timber_col)
+            _line_wrap(city_img, 224, 102, 260, 96, roof_col)
+            _line_wrap(city_img, 256, 97, 256, 118, timber_col)
+            # Warm foundry vent slots
+            for vx in (152, 158, 444, 450):
+                _rect_wrap(city_img, vx, 136, vx + 2, 140, accent)
+
+        elif name == "sector2":
+            # Wrought-iron streetlamp posts + muted neon tavern signs + draped catenary cables
+            for lx in (52, 154, 246, 392, 488, 588):
+                _rect_wrap(city_img, lx, 126, lx, HORIZON_Y - 1, timber_col)
+                _rect_wrap(city_img, lx - 1, 125, lx + 1, 127, accent)
+            # Draped cables between rooftops
+            for cx0, cx1, cy in ((34, 96, 114), (168, 236, 116), (402, 468, 114), (534, 606, 112)):
+                for cx in range(cx0, cx1 + 1):
+                    u = (cx - cx0) / float(max(1, cx1 - cx0))
+                    sag = int(6.0 * 4.0 * u * (1.0 - u))
+                    _put_px_wrap(city_img, cx, cy + sag, timber_col)
+            # Muted neon signs
+            _rect_wrap(city_img, 76, 122, 92, 127, timber_col)
+            _rect_wrap(city_img, 78, 124, 90, 125, accent)
+            _rect_wrap(city_img, 514, 120, 530, 125, timber_col)
+            _rect_wrap(city_img, 516, 122, 528, 123, win_col)
+
+        elif name == "sector3":
+            # Broadcast rooftop trusses, satellite dishes & catwalks
+            for dx, dy in ((86, 100), (206, 108), (442, 102), (554, 106)):
+                _rect_wrap(city_img, dx, dy, dx + 1, dy + 10, timber_col)
+                _line_wrap(city_img, dx - 5, dy - 2, dx + 5, dy + 2, wall_col)
+            # Catwalk span
+            _rect_wrap(city_img, 140, 116, 206, 118, timber_col)
+            _rect_wrap(city_img, 434, 116, 500, 118, timber_col)
+            # Cyan indicator strips
+            for ix in (74, 146, 444, 516):
+                _rect_wrap(city_img, ix, 124, ix + 8, 125, accent)
+
+        elif name == "sector4":
+            # Cyber-Hanseatic cathedral & concert-hall spires + glowing equalizer vents
+            for sp_x in (80, 168, 468, 560):
+                for sy in range(88, 112):
+                    sw = max(1, (sy - 88) // 4)
+                    _rect_wrap(city_img, sp_x - sw, sy, sp_x + sw, sy, roof_col)
+                _put_px_wrap(city_img, sp_x, 86, accent)
+            # Equalizer bars on hall walls
+            for ex in (142, 146, 150, 442, 446, 450):
+                _rect_wrap(city_img, ex, 126, ex + 1, 134, accent)
+
+        city_img.save(os.path.join(bg_dir, f"bg_{name}_city.png"))
+
+        # ---------------------------------------------------------------------
+        # 5. GROUND LAYER (640x360, transparent y<148, perspective courses y=148..360)
+        # ---------------------------------------------------------------------
+        ground_img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        g_base = cfg["ground_base"]
+        g_hi = cfg["ground_hi"]
+        g_lo = cfg["ground_lo"]
+        curb = cfg["curb_col"]
+
+        # Horizon curb / parapet rail (y=148..153) with evenly spaced posts dividing 640
+        _rect_wrap(ground_img, 0, HORIZON_Y, W - 1, HORIZON_Y, curb)
+        _rect_wrap(ground_img, 0, HORIZON_Y + 1, W - 1, HORIZON_Y + 4, g_lo)
+        _rect_wrap(ground_img, 0, HORIZON_Y + 5, W - 1, HORIZON_Y + 5, g_hi)
+        post_step = 32 if name in ("sector1", "sector2", "hub") else 40
+        for px in range(0, W, post_step):
+            _rect_wrap(ground_img, px, HORIZON_Y - 2, px + 2, HORIZON_Y + 4, curb)
+            _put_px_wrap(ground_img, px + 1, HORIZON_Y - 2, accent)
+
+        # Perspective-foreshortened course bands from y=154..359
+        course_bounds: list[int] = [154]
+        cy = 154
+        step_f = 4.0
+        while cy < H:
+            cy_next = min(H, cy + max(4, int(round(step_f))))
+            course_bounds.append(cy_next)
+            cy = cy_next
+            step_f *= 1.18
+
+        for y in range(154, H):
+            d = (y - HORIZON_Y) / float(H - HORIZON_Y)
+            # Subtle Bayer-dithered depth shading
+            grad_col = _lerp_rgb(g_lo, g_base, min(1.0, d * 1.25))
+            if y < 164:
+                # Soft horizon mist blend
+                mist_t = (164 - y) / 10.0 * 0.25
+                grad_col = _lerp_rgb(grad_col, stops[3], mist_t)
+            for x in range(W):
+                col = _dither_palette_pixel(g_lo, grad_col, 0.78 - 0.15 * d, x, y)
+                ground_img.putpixel((x, y), col)
+
+        # Draw perspective stone/plate courses & vertical seams (dividing 640 cleanly)
+        for idx_c in range(len(course_bounds) - 1):
+            ry0 = course_bounds[idx_c]
+            ry1 = course_bounds[idx_c + 1] - 1
+            if ry1 <= ry0:
+                continue
+            d_row = (ry0 - HORIZON_Y) / float(H - HORIZON_Y)
+            # Horizontal seam shadow & subtle top-edge highlight
+            _rect_wrap(ground_img, 0, ry0, W - 1, ry0, g_hi if d_row > 0.1 else g_base)
+            _rect_wrap(ground_img, 0, ry1, W - 1, ry1, g_lo)
+            # Tile width divides 640 evenly: 16 near horizon, 32 mid, 40/64 foreground
+            tile_w = 16 if d_row < 0.18 else (32 if d_row < 0.5 else 64)
+            offset_x = (tile_w // 2) if (idx_c % 2 == 1 and name in ("sector1", "sector2", "hub")) else 0
+            for sx in range(offset_x, W + tile_w, tile_w):
+                _rect_wrap(ground_img, sx, ry0 + 1, sx, ry1 - 1, g_lo)
+                if tile_w >= 32:
+                    _rect_wrap(ground_img, sx + 1, ry0 + 1, sx + 1, ry1 - 1, g_hi)
+
+        # Biome-specific ground details (kept subtle <=18 luminance delta)
+        if name == "sector1":
+            # Subtle wagon / mill track grooves across mid-ground
+            for ty in (194, 214):
+                _rect_wrap(ground_img, 0, ty, W - 1, ty + 1, g_lo)
+        elif name == "sector2":
+            # Wet cobblestone puddle sheen reflections
+            for px0, py0, pw in ((92, 178, 36), (260, 198, 48), (440, 184, 42), (550, 212, 34)):
+                for px in range(px0, px0 + pw):
+                    if (px + py0) % 2 == 0:
+                        _blend_px_wrap(ground_img, px, py0, accent, 0.18)
+                        _blend_px_wrap(ground_img, px, py0 + 1, g_hi, 0.30)
+        elif name in ("sector3", "sector4"):
+            # Faint conduit strips & steel rivet accents
+            for cx in range(16, W, 64):
+                _rect_wrap(ground_img, cx, 166, cx + 1, 224, _lerp_rgb(g_base, accent, 0.16))
+        elif name == "hub":
+            # Warm soft campfire glow pool on lower-center camp ground
+            for y in range(250, 354):
+                for x in range(230, 410):
+                    dx_f = (x - 320.0) / 86.0
+                    dy_f = (y - 310.0) / 36.0
+                    dist = math.sqrt(dx_f * dx_f + dy_f * dy_f)
+                    if dist < 1.0:
+                        t_pool = (1.0 - dist) * 0.22
+                        _blend_px_wrap(ground_img, x, y, accent, t_pool)
+
+        ground_img.save(os.path.join(bg_dir, f"bg_{name}_ground.png"))
+
+        # ---------------------------------------------------------------------
+        # 6. COMPOSITE FALLBACK (bg_<id>.png)
+        # ---------------------------------------------------------------------
+        comp = sky_img.copy()
+        comp.alpha_composite(clouds_img, (0, 0))
+        comp.alpha_composite(tower_img, (W // 2 - TOWER_W // 2, TOWER_ORIGIN_Y))
+        comp.alpha_composite(city_img, (0, 0))
+        comp.alpha_composite(ground_img, (0, 0))
+        # Static beacon pulse halo on composite fallback
+        bx = W // 2
+        by = TOWER_ORIGIN_Y + int(cfg["beacon_local_y"])
+        for r_halo, a_halo in ((4, 0.25), (2, 0.55)):
+            for dy in range(-r_halo, r_halo + 1):
+                for dx in range(-r_halo, r_halo + 1):
+                    if dx * dx + dy * dy <= r_halo * r_halo:
+                        blend_px(comp, bx + dx, by + dy, accent, a_halo)
+        put_px(comp, bx, by, (255, 250, 230, 255))
+        comp.save(os.path.join(bg_dir, f"bg_{name}.png"))
 
 
 def _draw_mini_unit(d: ImageDraw.ImageDraw, x: int, y: int, body_col, eye_col, kind: str) -> None:

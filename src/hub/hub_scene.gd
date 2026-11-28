@@ -3,6 +3,7 @@ extends Control
 
 ## HubScene: «Лагерь Бродяг» — Мета-прогрессия на месте крушения шаттла Bremen-04 (ADR-001 Section 2.3 & 2.8)
 
+var _biome_bg: BiomeBackground = null
 var _dev_menu_bar: DevMenuBar = null
 var _res_label: Label = null
 var _shuttle_box: VBoxContainer = null
@@ -68,15 +69,12 @@ func _ready() -> void:
 	_refresh_hub()
 
 func _build_ui() -> void:
-	var bg: TextureRect = TextureRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	if ResourceLoader.exists("res://assets/sprites/backgrounds/bg_hub.png"):
-		bg.texture = load("res://assets/sprites/backgrounds/bg_hub.png") as Texture2D
-	add_child(bg)
+	_biome_bg = BiomeBackground.new()
+	_biome_bg.setup_biome(BiomeBackground.BIOME_HUB)
+	add_child(_biome_bg)
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.13, 0.93)
+	st.bg_color = Color(0.06, 0.08, 0.13, 0.86)
 	st.border_color = Color(0.9, 0.65, 0.25, 0.95)
 	st.set_border_width_all(1)
 	st.set_corner_radius_all(3)

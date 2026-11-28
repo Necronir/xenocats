@@ -3,6 +3,7 @@ extends Control
 
 ## MapScene: Отображение и навигация по 15-этажному DAG-графу забега (ADR-001 Section 2.6)
 
+var _biome_bg: BiomeBackground = null
 var _dev_menu_bar: DevMenuBar = null
 var _fast_boss_btn: Button = null
 var _graph_canvas: Control = null
@@ -54,6 +55,7 @@ func _process(delta: float) -> void:
 		_kill_scroll_tween()
 		var speed: float = 720.0
 		_scroll_horizontal_by(right_stick_x * speed * delta)
+	_sync_bg_parallax()
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Прокрутка правым аналоговым стиком (событийная обработка)
@@ -122,16 +124,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 func _build_ui() -> void:
-	var bg: TextureRect = TextureRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	bg.modulate = Color(0.55, 0.55, 0.65, 1.0)
 	var sec: int = clampi(SaveManager.current_sector, 1, 4)
-	var bg_sec: int = clampi(sec, 1, 3)
-	var bg_path: String = "res://assets/sprites/backgrounds/bg_sector" + str(bg_sec) + ".png"
-	if ResourceLoader.exists(bg_path):
-		bg.texture = load(bg_path) as Texture2D
-	add_child(bg)
+	_biome_bg = BiomeBackground.new()
+	_biome_bg.setup_biome(BiomeBackground.biome_id_for_sector(sec), Color(0.76, 0.78, 0.88, 1.0))
+	add_child(_biome_bg)
 
 	# Верхнее меню разработчика (Fast Track к боссу уровня, Issue #16)
 	_dev_menu_bar = DevMenuBar.new()
@@ -222,7 +218,12 @@ func _build_ui() -> void:
 	var map_panel: PanelContainer = PanelContainer.new()
 	map_panel.position = Vector2(8, 60)
 	map_panel.size = Vector2(624, 250)
-	map_panel.add_theme_stylebox_override("panel", st)
+	var map_st: StyleBoxFlat = StyleBoxFlat.new()
+	map_st.bg_color = Color(0.05, 0.07, 0.12, 0.72)
+	map_st.border_color = st.border_color
+	map_st.set_border_width_all(1)
+	map_st.set_content_margin_all(3)
+	map_panel.add_theme_stylebox_override("panel", map_st)
 	add_child(map_panel)
 
 	_scroll = ScrollContainer.new()
@@ -560,6 +561,7 @@ func _center_on_x(target_x: float, animate: bool = true) -> void:
 	else:
 		_kill_scroll_tween()
 		_scroll.scroll_horizontal = desired_scroll
+		_sync_bg_parallax()
 
 func _kill_scroll_tween() -> void:
 	if _scroll_tween != null and _scroll_tween.is_valid():
@@ -590,6 +592,11 @@ func _scroll_horizontal_by(delta_x: float) -> void:
 	var canvas_w: float = _graph_canvas.custom_minimum_size.x if _graph_canvas != null else 1476.0
 	var max_scroll: float = maxf(0.0, canvas_w - viewport_w)
 	_scroll.scroll_horizontal = int(clampf(float(_scroll.scroll_horizontal) + delta_x, 0.0, max_scroll))
+	_sync_bg_parallax()
+
+func _sync_bg_parallax() -> void:
+	if _biome_bg != null and _scroll != null:
+		_biome_bg.set_parallax_offset(float(_scroll.scroll_horizontal))
 
 func _reclaim_map_focus() -> void:
 	for btn: Button in _selectable_buttons:

@@ -44,6 +44,7 @@ var _pyramid_hp_bar: ProgressBar = null
 var _pyramid_hp_label: Label = null
 
 # Узлы сцены
+var _biome_bg: BiomeBackground = null
 var _bg_rect: TextureRect = null
 var _cats_stage: Node2D = null
 var _enemies_stage: Node2D = null
@@ -139,16 +140,20 @@ func _ready() -> void:
 	_start_new_round()
 
 func _build_visual_hierarchy() -> void:
-	# 1. Фон сектора
+	# 1. Многослойный фон сектора + опциональный фото-бэкдроп финального босса
+	var sec: int = clampi(SaveManager.current_sector, 1, 4)
+	_biome_bg = BiomeBackground.new()
+	_biome_bg.setup_biome(BiomeBackground.biome_id_for_sector(sec))
+	add_child(_biome_bg)
+
 	_bg_rect = TextureRect.new()
 	_bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	var sec: int = clampi(SaveManager.current_sector, 1, 4)
-	var bg_path: String = "res://assets/sprites/backgrounds/bg_sector" + str(sec) + ".png"
+	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bg_rect.visible = false
 	if _is_final_boss_battle() and ResourceLoader.exists("res://assets/photos/5-1-trubadur-full.jpg"):
-		bg_path = "res://assets/photos/5-1-trubadur-full.jpg"
-	if ResourceLoader.exists(bg_path):
-		_bg_rect.texture = load(bg_path) as Texture2D
+		_bg_rect.texture = load("res://assets/photos/5-1-trubadur-full.jpg") as Texture2D
+		_bg_rect.visible = true
 	add_child(_bg_rect)
 
 	# 2. 2D сцена для модульных спрайтов котов и врагов
@@ -509,6 +514,7 @@ func get_pyramid_title(tier: int = -1) -> String:
 
 func _create_smoke_particles() -> CPUParticles2D:
 	var p: CPUParticles2D = CPUParticles2D.new()
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE
 	p.emitting = false
 	p.amount = 8
 	p.lifetime = 0.65
@@ -526,6 +532,7 @@ func _create_smoke_particles() -> CPUParticles2D:
 
 func _create_sparks_particles() -> CPUParticles2D:
 	var p: CPUParticles2D = CPUParticles2D.new()
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE
 	p.emitting = false
 	p.amount = 10
 	p.lifetime = 0.45
@@ -543,6 +550,7 @@ func _create_sparks_particles() -> CPUParticles2D:
 
 func _emit_spark_burst(spawn_pos: Vector2, count: int = 18) -> void:
 	var burst: CPUParticles2D = CPUParticles2D.new()
+	burst.process_mode = Node.PROCESS_MODE_PAUSABLE
 	burst.position = spawn_pos
 	burst.emitting = true
 	burst.one_shot = true
@@ -3195,15 +3203,19 @@ func _start_ensemble_finisher(target_en: EnemyInstance) -> void:
 				1:
 					if ResourceLoader.exists("res://assets/photos/5-2-trubadur-blue.jpg"):
 						_bg_rect.texture = ResourceLoader.load("res://assets/photos/5-2-trubadur-blue.jpg") as Texture2D
+						_bg_rect.visible = true
 				2:
 					if ResourceLoader.exists("res://assets/photos/5-3-trubadur-red.jpg"):
 						_bg_rect.texture = ResourceLoader.load("res://assets/photos/5-3-trubadur-red.jpg") as Texture2D
+						_bg_rect.visible = true
 				3:
 					if ResourceLoader.exists("res://assets/photos/5-3-trubadur-yellow.jpg"):
 						_bg_rect.texture = ResourceLoader.load("res://assets/photos/5-3-trubadur-yellow.jpg") as Texture2D
+						_bg_rect.visible = true
 				4:
 					if ResourceLoader.exists("res://assets/photos/5-4-trubadur-win.jpg"):
 						_bg_rect.texture = ResourceLoader.load("res://assets/photos/5-4-trubadur-win.jpg") as Texture2D
+						_bg_rect.visible = true
 		beat_idx += 1
 		await get_tree().create_timer(0.3, false).timeout
 		if not is_inside_tree():

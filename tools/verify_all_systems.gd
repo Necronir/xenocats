@@ -2993,6 +2993,112 @@ func _ready() -> void:
 	assert((parsed_dtl["lines"] as Array).size() >= 3 and (parsed_dtl["choices"] as Array).size() >= 2, "DtlTimelineParser must extract lines and choices")
 	print("[27] T-13: Save path isolation & shared DtlTimelineParser verified OK")
 
+	# 28. Verify Issue #60: Multi-layer Biome Backgrounds, Parallax & Pause-Safe Particles
+	var biome_ids_60: Array[StringName] = [
+		BiomeBackground.BIOME_SECTOR_1,
+		BiomeBackground.BIOME_SECTOR_2,
+		BiomeBackground.BIOME_SECTOR_3,
+		BiomeBackground.BIOME_SECTOR_4,
+		BiomeBackground.BIOME_HUB
+	]
+	var full_layer_suffixes: Array[String] = ["", "_sky", "_clouds", "_city", "_ground"]
+	for b_id: StringName in biome_ids_60:
+		for sfx: String in full_layer_suffixes:
+			var l_path: String = "res://assets/sprites/backgrounds/bg_" + String(b_id) + sfx + ".png"
+			assert(ResourceLoader.exists(l_path), "Background layer asset missing: " + l_path)
+			var l_tex: Texture2D = ResourceLoader.load(l_path) as Texture2D
+			assert(l_tex != null, "Failed to load background texture: " + l_path)
+			assert(l_tex.get_width() == 640 and l_tex.get_height() == 360, "Background layer must be 640x360: " + l_path)
+		var t_path: String = "res://assets/sprites/backgrounds/bg_" + String(b_id) + "_tower.png"
+		assert(ResourceLoader.exists(t_path), "Background tower asset missing: " + t_path)
+		var t_tex: Texture2D = ResourceLoader.load(t_path) as Texture2D
+		assert(t_tex != null and t_tex.get_width() == 160 and t_tex.get_height() == 120, "Tower layer must be 160x120: " + t_path)
+
+	var bg_packed: PackedScene = load("res://src/core/biome_background.tscn") as PackedScene
+	assert(bg_packed != null, "biome_background.tscn must be loadable")
+	var bg_ctrl: BiomeBackground = bg_packed.instantiate() as BiomeBackground
+	add_child(bg_ctrl)
+	await get_tree().process_frame
+
+	for b_id2: StringName in biome_ids_60:
+		bg_ctrl.setup_biome(b_id2)
+		assert(bg_ctrl.get_biome_id() == b_id2, "BiomeBackground must track active biome id: " + String(b_id2))
+		var p_list: Array[CPUParticles2D] = bg_ctrl.get_particle_nodes()
+		assert(p_list.size() >= 2, "Biome must spawn at least 2 CPUParticles2D emitters: " + String(b_id2))
+		for p_node: CPUParticles2D in p_list:
+			assert(p_node.emitting, "Biome particle emitter must be emitting: " + p_node.name)
+		assert(bg_ctrl.is_pause_safe(), "BiomeBackground and all particles must use PROCESS_MODE_PAUSABLE")
+
+	bg_ctrl.set_parallax_offset(120.0)
+	assert(not is_equal_approx(bg_ctrl._clouds_tile_a.position.x, bg_ctrl._city_tile_a.position.x), "Clouds and city must shift at distinct parallax depths")
+	assert(not is_equal_approx(bg_ctrl._city_tile_a.position.x, bg_ctrl._ground_tile_a.position.x), "City and ground must shift at distinct parallax depths")
+
+	# Live pause-safety test on BiomeBackground & its CPUParticles2D
+	for _f1: int in range(3):
+		await get_tree().process_frame
+	assert(bg_ctrl.get_anim_time() > 0.0, "BiomeBackground anim_time must advance while unpaused")
+	for p_unpaused: CPUParticles2D in bg_ctrl.get_particle_nodes():
+		assert(p_unpaused.can_process(), "Biome particles must process while unpaused")
+
+	get_tree().paused = true
+	var paused_anim_t: float = bg_ctrl.get_anim_time()
+	var paused_cloud_x: float = bg_ctrl.get_cloud_scroll_x()
+	for _f2: int in range(3):
+		await get_tree().process_frame
+	assert(is_equal_approx(bg_ctrl.get_anim_time(), paused_anim_t), "BiomeBackground anim_time must freeze when paused")
+	assert(is_equal_approx(bg_ctrl.get_cloud_scroll_x(), paused_cloud_x), "BiomeBackground clouds must freeze when paused")
+	assert(not bg_ctrl.can_process(), "BiomeBackground must stop processing when SceneTree is paused")
+	for p_paused: CPUParticles2D in bg_ctrl.get_particle_nodes():
+		assert(not p_paused.can_process(), "Biome particle must stop processing when SceneTree is paused")
+		assert(p_paused.process_mode == Node.PROCESS_MODE_PAUSABLE, "Biome particle must have PROCESS_MODE_PAUSABLE")
+
+	get_tree().paused = false
+	for _f3: int in range(2):
+		await get_tree().process_frame
+	assert(bg_ctrl.can_process() and bg_ctrl.get_anim_time() > paused_anim_t, "BiomeBackground must resume after unpause")
+	bg_ctrl.queue_free()
+	await get_tree().process_frame
+
+	# Verify scene integrations: CombatArena (sectors 1..4), HubScene, MapScene (sector 4 + parallax)
+	var combat_packed_60: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	for sec_idx: int in [1, 2, 3, 4]:
+		SaveManager.start_new_run(1000 + sec_idx)
+		SaveManager.current_sector = sec_idx
+		var arena_60: CombatArena = combat_packed_60.instantiate() as CombatArena
+		arena_60.setup_battle({"node_id": 10 + sec_idx, "node_type": "COMBAT"})
+		add_child(arena_60)
+		await get_tree().process_frame
+		assert(arena_60._biome_bg != null and arena_60._biome_bg.get_biome_id() == BiomeBackground.biome_id_for_sector(sec_idx), "CombatArena must use matching sector BiomeBackground")
+		assert(arena_60._biome_bg.is_pause_safe(), "CombatArena BiomeBackground must be pause-safe")
+		assert(not arena_60._bg_rect.visible, "Non-final-boss CombatArena must display BiomeBackground instead of static photo overlay")
+		arena_60.queue_free()
+		await get_tree().process_frame
+
+	var hub_packed_60: PackedScene = load("res://src/hub/hub_scene.tscn") as PackedScene
+	var hub_60: HubScene = hub_packed_60.instantiate() as HubScene
+	add_child(hub_60)
+	await get_tree().process_frame
+	assert(hub_60._biome_bg != null and hub_60._biome_bg.get_biome_id() == BiomeBackground.BIOME_HUB, "HubScene must use BIOME_HUB BiomeBackground")
+	assert(hub_60._biome_bg.is_pause_safe(), "HubScene BiomeBackground must be pause-safe")
+	hub_60.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.start_new_run(606060)
+	SaveManager.current_sector = 4
+	SaveManager.map_graph = MapGenerator.generate_sector_dag(SaveManager.run_seed, 4)
+	var map_packed_60: PackedScene = load("res://src/map/map_scene.tscn") as PackedScene
+	var map_60: MapScene = map_packed_60.instantiate() as MapScene
+	add_child(map_60)
+	await get_tree().process_frame
+	assert(map_60._biome_bg != null and map_60._biome_bg.get_biome_id() == BiomeBackground.BIOME_SECTOR_4, "MapScene must use sector 4 BiomeBackground")
+	var pre_city_x: float = map_60._biome_bg._city_tile_a.position.x
+	map_60._scroll_horizontal_by(180.0)
+	assert(not is_equal_approx(map_60._biome_bg._city_tile_a.position.x, pre_city_x), "Scrolling MapScene must update BiomeBackground parallax")
+	map_60.queue_free()
+	await get_tree().process_frame
+
+	print("[28] Issue #60: Multi-layer biome backgrounds, parallax & pause-safe particles verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
