@@ -263,6 +263,28 @@ func _update_illustration(tex: Texture2D) -> void:
 
 	_illustration_rect.custom_minimum_size = Vector2(target_w, target_h)
 
+
+func _apply_glitch_visuals(mood: String, text_body: String) -> void:
+	var is_glitch: bool = (mood == "glitch")
+	var is_fourth_wall: bool = (
+		text_body.contains("монитора")
+		or text_body.contains("игрок")
+		or text_body.contains("4-й стены")
+		or text_body.contains("КВН")
+	)
+	if is_glitch or is_fourth_wall:
+		if _portrait_rect != null:
+			_portrait_rect.material = ShaderLibrary.create_glitch_material(0.75 if is_glitch else 0.52)
+		if _illustration_rect != null and is_glitch and _illustration_rect.texture != null:
+			_illustration_rect.material = ShaderLibrary.create_glitch_material(0.36)
+		elif _illustration_rect != null:
+			_illustration_rect.material = null
+	else:
+		if _portrait_rect != null:
+			_portrait_rect.material = null
+		if _illustration_rect != null:
+			_illustration_rect.material = null
+
 func _parse_dtl_timeline(path: String) -> void:
 	_lines.clear()
 	_choices.clear()
@@ -335,7 +357,9 @@ func _render_dialogue_state() -> void:
 			_play_inline_video_overlay(line_video)
 
 		_speaker_label.text = String(SPEAKER_NAMES.get(cid, cid.to_upper())) + " [" + mood.to_upper() + "]"
-		_dialogue_text.text = String(item["text"])
+		var text_body: String = String(item["text"])
+		_dialogue_text.text = text_body
+		_apply_glitch_visuals(mood, text_body)
 
 		# Прогрессивная сюжетная мелодия, темы боссов и финальный концерт с Резонатором (Issue #9)
 		if (

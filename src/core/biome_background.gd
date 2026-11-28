@@ -76,6 +76,7 @@ var _clouds_tile_b: Sprite2D = null
 var _tower_layer: Node2D = null
 var _tower_sprite: Sprite2D = null
 var _beacon_fx: _BeaconFxNode = null
+var _beacon_glow_sprite: Sprite2D = null
 var _city_layer: Node2D = null
 var _city_tile_a: Sprite2D = null
 var _city_tile_b: Sprite2D = null
@@ -246,7 +247,8 @@ func is_pause_safe() -> bool:
 		_tower_layer,
 		_city_layer,
 		_ground_layer,
-		_particles_layer
+		_particles_layer,
+		_beacon_glow_sprite
 	]:
 		if check_node != null and check_node.process_mode != Node.PROCESS_MODE_PAUSABLE:
 			return false
@@ -262,6 +264,7 @@ func _process(delta: float) -> void:
 	var cloud_speed: float = float(spec.get("cloud_speed", 10.0))
 	_cloud_scroll_x = fposmod(_cloud_scroll_x + cloud_speed * delta, VIEWPORT_W)
 	_apply_layer_positions()
+	_update_beacon_glow()
 	if _beacon_fx != null:
 		_beacon_fx.queue_redraw()
 	if _city_lights_fx != null:
@@ -329,6 +332,16 @@ func _ensure_node_hierarchy() -> void:
 	_beacon_fx.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_beacon_fx.owner_bg = self
 	_tower_layer.add_child(_beacon_fx)
+
+	_beacon_glow_sprite = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEACON_TEX_PATH,
+		Color(0.32, 0.92, 1.0, 0.7),
+		Vector2(0.0, 40.0),
+		Vector2.ONE,
+		"BeaconAdditiveGlow"
+	)
+	_beacon_glow_sprite.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_tower_layer.add_child(_beacon_glow_sprite)
 
 	_city_layer = Node2D.new()
 	_city_layer.name = "CityLayer"
@@ -410,6 +423,7 @@ func _rebuild_biome() -> void:
 	_populate_city_lights()
 	_rebuild_particles()
 	_apply_layer_positions()
+	_update_beacon_glow()
 
 	if _beacon_fx != null:
 		_beacon_fx.queue_redraw()
@@ -476,6 +490,19 @@ func _apply_layer_positions() -> void:
 	_ground_tile_b.position = Vector2(ground_off, 0.0)
 	if _ground_fx != null:
 		_ground_fx.position = Vector2(ground_off - VIEWPORT_W, 0.0)
+
+
+func _update_beacon_glow() -> void:
+	if _beacon_glow_sprite == null:
+		return
+	var spec: Dictionary = _get_spec()
+	var tip_y: float = float(spec.get("beacon_local_y", 40.0))
+	var b_col: Color = spec.get("beacon_color", Color.CYAN) as Color
+	var freq: float = float(spec.get("pulse_freq", 1.8))
+	var pulse: float = 0.5 + 0.5 * sin(_anim_time * freq * TAU)
+	_beacon_glow_sprite.position = Vector2(0.0, tip_y)
+	_beacon_glow_sprite.scale = Vector2.ONE * (0.78 + 0.42 * pulse)
+	_beacon_glow_sprite.modulate = Color(b_col.r, b_col.g, b_col.b, 0.46 + 0.42 * pulse)
 
 
 func _rebuild_particles() -> void:

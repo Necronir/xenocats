@@ -110,6 +110,7 @@ func _exit_tree() -> void:
 	DataCatalog._tapes.clear()
 	DataCatalog._tutorials.clear()
 	DataCatalog._initialized = false
+	ShaderLibrary.clear_cache()
 
 # --- Сюжетная мета-прогрессия (ADR-002, Issue #28) ---
 

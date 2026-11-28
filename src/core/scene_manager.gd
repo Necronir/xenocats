@@ -6,6 +6,7 @@ extends Control
 var _screen_container: Control = null
 var _current_scene: Node = null
 var _pause_menu: PauseMenu = null
+var _crt_overlay: CrtOverlay = null
 var current_scene_key: StringName = &""
 var current_payload: Dictionary = {}
 
@@ -30,6 +31,10 @@ func _ready() -> void:
 	_pause_menu = PauseMenu.new()
 	_pause_menu.name = "PauseMenu"
 	add_child(_pause_menu)
+
+	_crt_overlay = CrtOverlay.new()
+	_crt_overlay.name = "CrtOverlay"
+	add_child(_crt_overlay)
 
 	EventBus.request_scene_change.connect(_on_request_scene_change)
 	change_scene(&"HUB", {})

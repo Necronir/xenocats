@@ -34,6 +34,7 @@ var _total_hits: int = 0
 
 var _box_origin: Vector2 = Vector2.ZERO
 var _avatar_root: Node2D = null
+var _segment_sprites: Dictionary = {}
 var _bullets_root: Node2D = null
 var _status_label: Label = null
 var _legend_label: Label = null
@@ -152,6 +153,17 @@ func _create_segment_area(offset: Vector2, box_size: Vector2, tex: Texture2D, sl
 	var spr: Sprite2D = Sprite2D.new()
 	spr.texture = tex
 	area.add_child(spr)
+	_segment_sprites[slot] = spr
+
+	if slot == PartData.PartSlot.BODY:
+		var core_glow: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+			ShaderLibrary.GLOW_SMALL_TEX_PATH,
+			Color(0.32, 0.92, 1.0, 0.45),
+			Vector2.ZERO,
+			Vector2(0.95, 0.8),
+			"CoreAdditiveGlow"
+		)
+		area.add_child(core_glow)
 
 	var col: CollisionShape2D = CollisionShape2D.new()
 	var rect: RectangleShape2D = RectangleShape2D.new()
@@ -888,7 +900,47 @@ func _create_bullet(
 
 	var spr: Sprite2D = Sprite2D.new()
 	spr.texture = tex
+	if b_type == &"wave" or tex == _tex_pulse:
+		spr.material = ShaderLibrary.create_glitch_material(0.62)
 	b.add_child(spr)
+
+	var glow_tex_path: String = ShaderLibrary.GLOW_SMALL_TEX_PATH
+	var glow_col: Color = Color(1.0, 0.45, 0.22, 0.55)
+	var glow_scale: Vector2 = Vector2(1.25, 1.05)
+	if tex == _tex_laser:
+		glow_tex_path = ShaderLibrary.GLOW_BEAM_TEX_PATH
+		glow_col = Color(1.0, 0.28, 0.45, 0.85)
+		glow_scale = Vector2(0.7, 0.75)
+	elif tex == _tex_pulse:
+		glow_tex_path = ShaderLibrary.GLOW_BEAM_TEX_PATH
+		glow_col = Color(0.32, 0.92, 1.0, 0.85)
+		glow_scale = Vector2(0.65, 0.7)
+	elif tex == _tex_orb:
+		glow_tex_path = ShaderLibrary.GLOW_ORB_TEX_PATH
+		glow_col = Color(0.75, 0.35, 1.0, 0.82)
+		glow_scale = Vector2(0.8, 0.8)
+	elif tex == _tex_satellite_bomb:
+		glow_tex_path = ShaderLibrary.GLOW_ORB_TEX_PATH
+		glow_col = Color(0.28, 0.92, 1.0, 0.85)
+		glow_scale = Vector2(0.85, 1.1)
+	elif tex == _tex_acid:
+		glow_tex_path = ShaderLibrary.GLOW_SMALL_TEX_PATH
+		glow_col = Color(0.55, 1.0, 0.25, 0.75)
+		glow_scale = Vector2(0.95, 0.95)
+	elif tex == _tex_shard:
+		glow_tex_path = ShaderLibrary.GLOW_SMALL_TEX_PATH
+		glow_col = Color(1.0, 0.72, 0.25, 0.7)
+		glow_scale = Vector2(0.85, 0.85)
+
+	var bullet_glow: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+		glow_tex_path,
+		glow_col,
+		Vector2.ZERO,
+		glow_scale,
+		"BulletAdditiveGlow"
+	)
+	bullet_glow.z_index = 1
+	b.add_child(bullet_glow)
 
 	var col: CollisionShape2D = CollisionShape2D.new()
 	var shape: RectangleShape2D = RectangleShape2D.new()
@@ -922,8 +974,39 @@ func _on_segment_hit(slot: PartData.PartSlot, bullet_area: Area2D) -> void:
 		return
 	_invuln_timer = 0.32
 	_total_hits += 1
+	_flash_segment_sprite(slot)
 	AudioManager.play_sfx("hit")
 	part_hit.emit(slot, _base_damage)
+
+
+func _flash_segment_sprite(slot: PartData.PartSlot) -> void:
+	var seg_spr: Sprite2D = _segment_sprites.get(slot, null) as Sprite2D
+	if seg_spr == null or not is_instance_valid(seg_spr):
+		return
+	if seg_spr.has_meta(&"_hit_tw"):
+		var prev_tw: Variant = seg_spr.get_meta(&"_hit_tw")
+		if prev_tw is Tween and (prev_tw as Tween).is_valid():
+			(prev_tw as Tween).kill()
+
+	var is_sat: bool = String(_pattern_id).begins_with("boss_satellite")
+	var mat: ShaderMaterial = null
+	var param_name: String = "shader_parameter/flash_amount"
+	if is_sat:
+		mat = ShaderLibrary.create_glitch_material(0.9)
+		param_name = "shader_parameter/intensity"
+	else:
+		mat = ShaderLibrary.create_hit_flash_material(Color(1.0, 0.95, 0.55, 1.0), 1.0)
+
+	seg_spr.material = mat
+	var tw: Tween = create_tween()
+	tw.tween_property(mat, param_name, 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	seg_spr.set_meta(&"_hit_tw", tw)
+	tw.finished.connect(func() -> void:
+		if is_instance_valid(seg_spr):
+			seg_spr.material = null
+			if seg_spr.has_meta(&"_hit_tw"):
+				seg_spr.remove_meta(&"_hit_tw")
+	)
 
 func _clear_bullets() -> void:
 	for b_entry: Dictionary in _bullets:

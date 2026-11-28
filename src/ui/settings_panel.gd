@@ -12,6 +12,7 @@ var _sfx_val_label: Label = null
 var _music_slider: HSlider = null
 var _music_val_label: Label = null
 var _fullscreen_check: CheckButton = null
+var _crt_overlay_check: CheckButton = null
 var _touch_controls_check: CheckButton = null
 var _dev_menu_check: CheckButton = null
 var _tutorials_check: CheckButton = null
@@ -23,9 +24,9 @@ var _status_hint_label: Label = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	custom_minimum_size = Vector2(360, 298)
-	size = Vector2(360, 298)
-	position = Vector2((640.0 - 360.0) * 0.5, (360.0 - 298.0) * 0.5)
+	custom_minimum_size = Vector2(360, 326)
+	size = Vector2(360, 326)
+	position = Vector2((640.0 - 360.0) * 0.5, (360.0 - 326.0) * 0.5)
 
 	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.bg_color = Color(0.06, 0.08, 0.14, 0.98)
@@ -36,7 +37,7 @@ func _ready() -> void:
 	add_theme_stylebox_override("panel", st)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 4)
 	add_child(vbox)
 
 	var title_lbl: Label = Label.new()
@@ -75,6 +76,17 @@ func _ready() -> void:
 			SaveManager.settings.save_to_disk(SaveManager.SETTINGS_PATH)
 	)
 	vbox.add_child(_fullscreen_check)
+
+	_crt_overlay_check = CheckButton.new()
+	_crt_overlay_check.text = "CRT-фильтр и виньетка (постобработка)"
+	_crt_overlay_check.add_theme_font_size_override("font_size", 9)
+	_crt_overlay_check.toggled.connect(func(pressed: bool) -> void:
+		AudioManager.play_sfx("ui_click")
+		if SaveManager.settings != null:
+			SaveManager.settings.set_crt_overlay_enabled(pressed)
+			SaveManager.settings.save_to_disk(SaveManager.SETTINGS_PATH)
+	)
+	vbox.add_child(_crt_overlay_check)
 
 	_touch_controls_check = CheckButton.new()
 	_touch_controls_check.text = "Сенсорное управление (D-Pad / Тач)"
@@ -232,6 +244,8 @@ func refresh_from_settings() -> void:
 		_music_val_label.text = str(int(round(s.music_volume * 100.0))) + "%"
 	if _fullscreen_check != null:
 		_fullscreen_check.set_pressed_no_signal(s.fullscreen)
+	if _crt_overlay_check != null:
+		_crt_overlay_check.set_pressed_no_signal(s.crt_overlay_enabled)
 	if _tutorials_check != null:
 		_tutorials_check.set_pressed_no_signal(s.tutorials_enabled)
 	if _touch_controls_check != null:

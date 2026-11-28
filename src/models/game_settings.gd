@@ -11,6 +11,7 @@ var master_volume: float = 1.0
 var music_volume: float = 0.85
 var sfx_volume: float = 0.90
 var fullscreen: bool = false
+var crt_overlay_enabled: bool = false
 var tutorials_enabled: bool = true
 var strict_weight_limit: bool = false
 var touch_controls_enabled: bool = false
@@ -38,6 +39,7 @@ func load_from_disk(path: String = DEFAULT_PATH) -> bool:
 	music_volume = clampf(float(cfg.get_value("audio", "music", 0.85)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx", 0.90)), 0.0, 1.0)
 	fullscreen = bool(cfg.get_value("display", "fullscreen", false))
+	crt_overlay_enabled = bool(cfg.get_value("display", "crt_overlay", false))
 	tutorials_enabled = bool(cfg.get_value("tutorial", "enabled", true))
 	strict_weight_limit = bool(cfg.get_value("gameplay", "strict_weight_limit", false))
 	touch_controls_enabled = bool(cfg.get_value("gameplay", "touch_controls", _default_touch_controls()))
@@ -58,6 +60,7 @@ func save_to_disk(path: String = DEFAULT_PATH) -> bool:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("display", "crt_overlay", crt_overlay_enabled)
 	cfg.set_value("tutorial", "enabled", tutorials_enabled)
 	cfg.set_value("gameplay", "strict_weight_limit", strict_weight_limit)
 	cfg.set_value("gameplay", "touch_controls", touch_controls_enabled)
@@ -93,6 +96,10 @@ func apply_audio() -> void:
 func set_fullscreen(enabled: bool) -> void:
 	fullscreen = enabled
 	apply_display()
+	changed.emit()
+
+func set_crt_overlay_enabled(enabled: bool) -> void:
+	crt_overlay_enabled = enabled
 	changed.emit()
 
 func set_touch_controls_enabled(enabled: bool) -> void:

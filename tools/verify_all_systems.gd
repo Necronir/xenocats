@@ -3099,6 +3099,212 @@ func _ready() -> void:
 
 	print("[28] Issue #60: Multi-layer biome backgrounds, parallax & pause-safe particles verified OK")
 
+	# 29. Verify Issue #61: 2D Shaders, CRT Overlay & Additive Glow
+	print("\n--- [29] VERIFYING ISSUE #61: 2D SHADERS, CRT OVERLAY & ADDITIVE GLOW ---")
+
+	var shader_paths_61: Array[String] = [
+		ShaderLibrary.HIT_FLASH_SHADER_PATH,
+		ShaderLibrary.OUTLINE_SHADER_PATH,
+		ShaderLibrary.GLITCH_SHADER_PATH,
+		ShaderLibrary.CRT_SHADER_PATH
+	]
+	for sp_61: String in shader_paths_61:
+		assert(ResourceLoader.exists(sp_61), "Shader resource must exist: " + sp_61)
+		var sh_res: Shader = ResourceLoader.load(sp_61) as Shader
+		assert(sh_res != null and not sh_res.code.strip_edges().is_empty(), "Shader must load with non-empty code: " + sp_61)
+
+	var glow_specs_61: Array[Dictionary] = [
+		{"path": ShaderLibrary.GLOW_SMALL_TEX_PATH, "w": 16, "h": 16},
+		{"path": ShaderLibrary.GLOW_ORB_TEX_PATH, "w": 32, "h": 32},
+		{"path": ShaderLibrary.GLOW_BEAM_TEX_PATH, "w": 48, "h": 16},
+		{"path": ShaderLibrary.GLOW_BEACON_TEX_PATH, "w": 64, "h": 64}
+	]
+	for gspec: Dictionary in glow_specs_61:
+		var gp: String = String(gspec["path"])
+		assert(ResourceLoader.exists(gp), "VFX glow texture must exist: " + gp)
+		var gtex: Texture2D = ResourceLoader.load(gp) as Texture2D
+		assert(gtex != null, "VFX glow texture must load: " + gp)
+		assert(
+			gtex.get_width() == int(gspec["w"]) and gtex.get_height() == int(gspec["h"]),
+			"VFX glow texture dimensions mismatch for " + gp
+		)
+	var add_mat_61: CanvasItemMaterial = ShaderLibrary.get_additive_material()
+	assert(add_mat_61 != null and add_mat_61.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD, "Additive material must use BLEND_MODE_ADD")
+
+	# 29.1 GameSettings & SettingsPanel CRT persistence
+	var gs_default_61: GameSettings = GameSettings.new()
+	assert(not gs_default_61.crt_overlay_enabled, "crt_overlay_enabled must default to false")
+	var temp_crt_cfg: String = "user://verify_crt_settings.cfg"
+	gs_default_61.set_crt_overlay_enabled(true)
+	assert(gs_default_61.save_to_disk(temp_crt_cfg), "GameSettings must save crt_overlay_enabled")
+	var gs_loaded_61: GameSettings = GameSettings.new()
+	assert(gs_loaded_61.load_from_disk(temp_crt_cfg) and gs_loaded_61.crt_overlay_enabled, "GameSettings must load crt_overlay_enabled=true")
+	if FileAccess.file_exists(temp_crt_cfg):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_crt_cfg))
+
+	var prev_crt_state: bool = SaveManager.settings.crt_overlay_enabled
+	SaveManager.settings.set_crt_overlay_enabled(false)
+	var sp_61: SettingsPanel = SettingsPanel.new()
+	add_child(sp_61)
+	await get_tree().process_frame
+	assert(sp_61._crt_overlay_check != null and not sp_61._crt_overlay_check.button_pressed, "SettingsPanel CRT checkbox must initialize to false")
+	sp_61._crt_overlay_check.button_pressed = true
+	await get_tree().process_frame
+	assert(SaveManager.settings.crt_overlay_enabled, "Toggling SettingsPanel CRT checkbox must update GameSettings")
+	sp_61.queue_free()
+	await get_tree().process_frame
+
+	# 29.2 SceneManager CrtOverlay live sync (including while paused)
+	SaveManager.settings.set_crt_overlay_enabled(false)
+	var root_61: SceneManager = SceneManager.new()
+	add_child(root_61)
+	await get_tree().process_frame
+	assert(root_61._crt_overlay != null, "SceneManager must instantiate CrtOverlay")
+	assert(root_61._crt_overlay.layer == 90, "CrtOverlay must render on layer 90")
+	assert(root_61._crt_overlay.process_mode == Node.PROCESS_MODE_PAUSABLE, "CrtOverlay must use PROCESS_MODE_PAUSABLE")
+	assert(root_61._crt_overlay._overlay_rect.mouse_filter == Control.MOUSE_FILTER_IGNORE, "CrtOverlayRect must ignore mouse input")
+	assert(not root_61._crt_overlay.visible, "CrtOverlay must start hidden when disabled")
+
+	get_tree().paused = true
+	SaveManager.settings.set_crt_overlay_enabled(true)
+	assert(root_61._crt_overlay.visible, "CrtOverlay must show live when enabled in settings even while paused")
+	SaveManager.settings.set_crt_overlay_enabled(false)
+	assert(not root_61._crt_overlay.visible, "CrtOverlay must hide live when disabled in settings")
+	get_tree().paused = false
+	root_61.queue_free()
+	await get_tree().process_frame
+	SaveManager.settings.set_crt_overlay_enabled(prev_crt_state)
+
+	# 29.3 CombatArena: Outline, Hit-Flash, Glitch, Eye Glows & Additive Lasers
+	SaveManager.start_new_run(616161)
+	var combat_packed_61: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var arena_61: CombatArena = combat_packed_61.instantiate() as CombatArena
+	arena_61.mid_battle_dialogue_enabled = false
+	arena_61.setup_battle({"node_id": 61, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "YELLOW"})
+	add_child(arena_61)
+	await get_tree().process_frame
+
+	var active_cat_rig: Dictionary = arena_61._cat_rigs[arena_61._active_cat_index]
+	var active_cat_body: Sprite2D = active_cat_rig["body_spr"] as Sprite2D
+	assert(active_cat_body.material is ShaderMaterial and (active_cat_body.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "Active cat must show outline.gdshader during player turn")
+	var cat_eye_glows_61: Array = active_cat_rig.get("eye_glows", []) as Array
+	assert(not cat_eye_glows_61.is_empty() and (cat_eye_glows_61[0] as Sprite2D).material == add_mat_61, "Cat rigs must have BLEND_MODE_ADD eye glows")
+
+	var boss_rig_61: Dictionary = arena_61._enemy_rigs[0]
+	var boss_body_61: Sprite2D = boss_rig_61["body_spr"] as Sprite2D
+	var boss_arms_61: Sprite2D = boss_rig_61["arms_spr"] as Sprite2D
+	var boss_legs_61: Sprite2D = boss_rig_61["legs_spr"] as Sprite2D
+	var boss_eye_glows_61: Array = boss_rig_61.get("eye_glows", []) as Array
+	assert(not boss_eye_glows_61.is_empty() and (boss_eye_glows_61[0] as Sprite2D).material == add_mat_61, "Enemy/Boss rigs must have BLEND_MODE_ADD eye glows")
+
+	arena_61._set_highlighted_target(0, int(PartData.PartSlot.ARMS))
+	assert(boss_arms_61.material is ShaderMaterial and (boss_arms_61.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "Targeted ARMS must show outline.gdshader")
+	assert(boss_body_61.material == null and boss_legs_61.material == null, "Non-targeted modular parts must not show outline.gdshader")
+
+	arena_61._set_highlighted_target(0, int(PartData.PartSlot.LEGS))
+	assert(boss_legs_61.material is ShaderMaterial and (boss_legs_61.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "Targeted LEGS must show outline.gdshader")
+	assert(boss_arms_61.material == null, "Previously targeted ARMS outline must clear")
+	arena_61._clear_highlighted_target()
+
+	arena_61._play_rig_hurt(boss_rig_61, 5.0, PartData.PartSlot.BODY, true)
+	assert(boss_body_61.material is ShaderMaterial and (boss_body_61.material as ShaderMaterial).shader == ShaderLibrary.get_hit_flash_shader(), "Crit hit must apply hit_flash.gdshader")
+	var hf_mat: ShaderMaterial = boss_body_61.material as ShaderMaterial
+	assert(float(hf_mat.get_shader_parameter(&"flash_amount")) > 0.5, "hit_flash flash_amount must start high")
+	assert((hf_mat.get_shader_parameter(&"flash_color") as Color).g > 0.8, "Crit hit flash must use bright yellow/white tint")
+	assert(boss_body_61.modulate.is_equal_approx(Color(1.0, 1.0, 1.0, 1.0)), "Hit flash must not rely on non-HDR modulate red tint")
+
+	arena_61._activate_fusion_tier(CombatFusionController.FusionTier.ROBO_CATDOG)
+	arena_61.apply_pyramid_damage(10, true)
+	assert(arena_61._pyramid_sprite.material is ShaderMaterial and (arena_61._pyramid_sprite.material as ShaderMaterial).shader == ShaderLibrary.get_hit_flash_shader(), "Pyramid damage must trigger hit_flash.gdshader")
+
+	arena_61._play_rig_glitch(boss_rig_61, 0.85, 0.3)
+	assert(boss_body_61.material is ShaderMaterial and (boss_body_61.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "_play_rig_glitch must apply glitch_frequency.gdshader")
+
+	var beam_holder_61: Node2D = arena_61._spawn_additive_laser_beam(Vector2(100, 140), Vector2(450, 140), Color.CYAN, true)
+	assert(beam_holder_61 != null and beam_holder_61.get_child_count() == 3, "Additive laser beam must spawn muzzle, beam, and impact glow sprites")
+	assert((beam_holder_61.get_node("BeamGlow") as Sprite2D).material == add_mat_61, "Laser BeamGlow must use BLEND_MODE_ADD")
+	arena_61.queue_free()
+	await get_tree().process_frame
+
+	var sat_arena_61: CombatArena = combat_packed_61.instantiate() as CombatArena
+	sat_arena_61.mid_battle_dialogue_enabled = false
+	sat_arena_61.setup_battle({"node_id": 62, "node_type": "BOSS", "boss_id": "boss_satellite", "biome_theme": "BLUE"})
+	add_child(sat_arena_61)
+	await get_tree().process_frame
+	sat_arena_61._begin_enemy_turn(0)
+	var sat_body_61: Sprite2D = sat_arena_61._enemy_rigs[0]["body_spr"] as Sprite2D
+	assert(sat_body_61.material is ShaderMaterial and (sat_body_61.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "Satellite enemy turn must apply glitch_frequency.gdshader")
+	sat_arena_61.queue_free()
+	await get_tree().process_frame
+
+	# 29.4 GarageScene: Slot Outline & Eye Glows
+	var garage_packed_61: PackedScene = load("res://src/garage/garage_scene.tscn") as PackedScene
+	var garage_61: GarageScene = garage_packed_61.instantiate() as GarageScene
+	add_child(garage_61)
+	await get_tree().process_frame
+	assert(not garage_61._preview_eye_glows.is_empty() and garage_61._preview_eye_glows[0].material == add_mat_61, "Garage preview mech must have BLEND_MODE_ADD eye glows")
+	garage_61.set_highlighted_slot(int(PartData.PartSlot.ARMS))
+	assert(garage_61._preview_arms.material is ShaderMaterial and (garage_61._preview_arms.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "Garage ARMS slot highlight must apply outline.gdshader")
+	assert(garage_61._preview_body.material == null and garage_61._preview_legs.material == null, "Garage non-selected slots must clear outline")
+	garage_61.set_highlighted_slot(int(PartData.PartSlot.LEGS))
+	assert(garage_61._preview_legs.material is ShaderMaterial and (garage_61._preview_legs.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "Garage LEGS slot highlight must apply outline.gdshader")
+	garage_61.queue_free()
+	await get_tree().process_frame
+
+	# 29.5 EventScene & MidBattleDialogueOverlay: Glitch Shader on Glitch Mood & 4th Wall Break
+	var ev_61_packed: PackedScene = load("res://src/event/event_scene.tscn") as PackedScene
+	var ev_61: EventScene = ev_61_packed.instantiate() as EventScene
+	ev_61.setup_event({"timeline": "res://data/dialogues/boss_prelude_sector3.dtl"})
+	add_child(ev_61)
+	await get_tree().process_frame
+	assert(ev_61._portrait_rect.material == null, "Normal mood line in EventScene must not have glitch material")
+	assert(String(ev_61._lines[2]["mood"]) == "glitch", "boss_prelude_sector3.dtl line 2 must be glitch mood")
+	ev_61._line_cursor = 2
+	ev_61._render_dialogue_state()
+	assert(ev_61._portrait_rect.material is ShaderMaterial and (ev_61._portrait_rect.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "Glitch mood line in EventScene must apply glitch_frequency.gdshader")
+	ev_61.queue_free()
+	await get_tree().process_frame
+
+	var mb_61: MidBattleDialogueOverlay = MidBattleDialogueOverlay.new()
+	add_child(mb_61)
+	mb_61.setup_timeline("res://data/dialogues/timeline_first_fusion.dtl")
+	await get_tree().process_frame
+	assert(mb_61._portrait_rect.material == null, "Initial non-glitch line in MidBattleDialogueOverlay must not apply glitch shader")
+	mb_61._line_cursor = mb_61._lines.size() - 1
+	mb_61._render_dialogue_state()
+	assert(mb_61._portrait_rect.material is ShaderMaterial and (mb_61._portrait_rect.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "4th-wall break prompt must apply glitch_frequency.gdshader")
+	mb_61.select_choice(1)
+	assert(mb_61._portrait_rect.material is ShaderMaterial and (mb_61._portrait_rect.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "felix (glitch) line must apply glitch_frequency.gdshader")
+	mb_61.close_dialogue()
+	await get_tree().process_frame
+
+	# 29.6 DodgeArena: Additive Bullet Glows & Pulse Wave Glitch
+	var da_61: DodgeArena = DodgeArena.new()
+	add_child(da_61)
+	await get_tree().process_frame
+	var b_laser: Area2D = da_61._create_bullet(Vector2(100, 60), Vector2(40, 0), da_61._tex_laser, Vector2(12, 5), &"linear")
+	var b_pulse: Area2D = da_61._create_bullet(Vector2(100, 80), Vector2(40, 0), da_61._tex_pulse, Vector2(16, 8), &"wave")
+	var laser_glow: Sprite2D = b_laser.get_node_or_null("BulletAdditiveGlow") as Sprite2D
+	assert(laser_glow != null and laser_glow.material == add_mat_61, "DodgeArena laser bullet must have BLEND_MODE_ADD glow")
+	var pulse_spr: Sprite2D = b_pulse.get_child(0) as Sprite2D
+	assert(pulse_spr.material is ShaderMaterial and (pulse_spr.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "DodgeArena wave/pulse bullet must use glitch_frequency.gdshader")
+	da_61.queue_free()
+	await get_tree().process_frame
+
+	# 29.7 BiomeBackground: Tower Beacon Additive Glow
+	var bg_packed_61: PackedScene = load("res://src/core/biome_background.tscn") as PackedScene
+	var bg_61: BiomeBackground = bg_packed_61.instantiate() as BiomeBackground
+	bg_61.setup_biome(BiomeBackground.BIOME_SECTOR_3)
+	add_child(bg_61)
+	await get_tree().process_frame
+	assert(bg_61._beacon_glow_sprite != null and bg_61._beacon_glow_sprite.material == add_mat_61, "BiomeBackground beacon must have BLEND_MODE_ADD glow sprite")
+	assert(bg_61._beacon_glow_sprite.texture == ShaderLibrary.get_glow_texture(ShaderLibrary.GLOW_BEACON_TEX_PATH), "BiomeBackground beacon glow must use glow_beacon.png")
+	assert(bg_61.is_pause_safe(), "BiomeBackground with additive beacon glow must remain pause-safe")
+	bg_61.queue_free()
+	await get_tree().process_frame
+
+	print("[29] Issue #61: 2D shaders, CRT overlay & additive glow verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
