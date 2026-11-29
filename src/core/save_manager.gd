@@ -86,6 +86,7 @@ func _ready() -> void:
 		settings.save_to_disk(SETTINGS_PATH)
 	if not _is_test_mode:
 		settings.apply_all()
+		settings.register_web_fullscreen_listener()
 	else:
 		settings.apply_audio()
 	load_meta()

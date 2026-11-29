@@ -17,6 +17,7 @@ var strict_weight_limit: bool = false
 var touch_controls_enabled: bool = false
 var dev_menu_enabled: bool = false
 var seen_tutorials: Array[String] = []
+var _web_fs_callback: JavaScriptObject = null
 
 func _init() -> void:
 	touch_controls_enabled = _default_touch_controls()
@@ -95,7 +96,7 @@ func apply_audio() -> void:
 
 func set_fullscreen(enabled: bool) -> void:
 	fullscreen = enabled
-	apply_display()
+	apply_display(true)
 	changed.emit()
 
 func set_crt_overlay_enabled(enabled: bool) -> void:
@@ -110,9 +111,63 @@ func set_dev_menu_enabled(enabled: bool) -> void:
 	dev_menu_enabled = enabled
 	changed.emit()
 
-func apply_display() -> void:
+## Синхронизирует флаг fullscreen с фактическим состоянием окна или браузера (Issue #77)
+func sync_fullscreen_from_platform() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return fullscreen
+	if OS.has_feature("web"):
+		var res: Variant = JavaScriptBridge.eval(
+			"Boolean(window.BremenFullscreen ? window.BremenFullscreen.isFullscreen() : (document.fullscreenElement || document.webkitFullscreenElement))",
+			true
+		)
+		var actual_web: bool = bool(res)
+		if actual_web != fullscreen:
+			fullscreen = actual_web
+			changed.emit()
+		return fullscreen
+	var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
+	var actual_desk: bool = (
+		mode == DisplayServer.WINDOW_MODE_FULLSCREEN
+		or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	)
+	if actual_desk != fullscreen:
+		fullscreen = actual_desk
+		changed.emit()
+	return fullscreen
+
+## Регистрирует callback браузерного fullscreenchange для синхронизации настроек (Issue #77)
+func register_web_fullscreen_listener() -> void:
+	if DisplayServer.get_name() == "headless" or not OS.has_feature("web"):
+		return
+	if _web_fs_callback == null:
+		_web_fs_callback = JavaScriptBridge.create_callback(_on_web_fullscreen_changed)
+	var win: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	if win != null:
+		win.set(&"_bremenOnFullscreenChange", _web_fs_callback)
+
+func _on_web_fullscreen_changed(args: Array) -> void:
+	var is_fs: bool = (args.size() > 0 and bool(args[0]))
+	if fullscreen != is_fs:
+		fullscreen = is_fs
+		changed.emit()
+
+func apply_display(from_user_action: bool = true) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	if OS.has_feature("web"):
+		if not from_user_action:
+			sync_fullscreen_from_platform()
+			return
+		var method_name: String = "enter()" if fullscreen else "exit()"
+		var handled_res: Variant = JavaScriptBridge.eval(
+			"window.BremenFullscreen ? (window.BremenFullscreen." + method_name + ", true) : false",
+			true
+		)
+		if bool(handled_res):
+			return
+	if OS.has_feature("android") or OS.has_feature("ios"):
+		if fullscreen:
+			DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	var target_mode: DisplayServer.WindowMode = (
 		DisplayServer.WINDOW_MODE_FULLSCREEN
 		if fullscreen
@@ -123,7 +178,7 @@ func apply_display() -> void:
 
 func apply_all() -> void:
 	apply_audio()
-	apply_display()
+	apply_display(false)
 
 func is_tutorial_needed(tutorial_id: StringName) -> bool:
 	var key: String = String(tutorial_id)
