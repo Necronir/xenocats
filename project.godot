@@ -45,7 +45,8 @@ window/stretch/aspect="keep"
 
 [gui]
 
-theme/custom_font="res://assets/fonts/Xolonium-Regular.ttf"
+theme/custom="res://data/resources/ui/bremen_theme.tres"
+theme/custom_font="res://assets/fonts/ark-pixel-10px-proportional-latin.ttf"
 
 [input_devices]
 

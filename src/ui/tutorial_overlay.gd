@@ -35,13 +35,9 @@ func _ready() -> void:
 	var panel: PanelContainer = PanelContainer.new()
 	panel.position = Vector2(120, 52)
 	panel.size = Vector2(400, 256)
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.09, 0.15, 0.98)
-	st.border_color = Color(0.35, 0.92, 1.0, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(10)
-	panel.add_theme_stylebox_override("panel", st)
+	panel.clip_contents = true
+	UiTheme.apply_theme(panel)
+	UiTheme.apply_panel(panel, &"PanelAccent")
 	add_child(panel)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
@@ -115,38 +111,10 @@ func _ready() -> void:
 	call_deferred(&"_reclaim_focus")
 
 func _style_ok_button(btn: Button) -> void:
-	var ok_norm: StyleBoxFlat = StyleBoxFlat.new()
-	ok_norm.bg_color = Color(0.12, 0.28, 0.2, 0.9)
-	ok_norm.border_color = Color(0.3, 0.85, 0.45, 1.0)
-	ok_norm.set_border_width_all(1)
-	ok_norm.set_corner_radius_all(4)
-	btn.add_theme_stylebox_override("normal", ok_norm)
-	btn.add_theme_stylebox_override("hover", ok_norm)
-
-	var ok_foc: StyleBoxFlat = StyleBoxFlat.new()
-	ok_foc.bg_color = Color(0.16, 0.38, 0.26, 0.95)
-	ok_foc.border_color = Color(1.0, 0.92, 0.35, 1.0)
-	ok_foc.set_border_width_all(2)
-	ok_foc.set_corner_radius_all(4)
-	ok_foc.set_expand_margin_all(2)
-	btn.add_theme_stylebox_override("focus", ok_foc)
+	UiTheme.apply_button(btn, &"fusion", Color(0.4, 1.0, 0.6))
 
 func _style_disable_button(btn: Button) -> void:
-	var dis_norm: StyleBoxFlat = StyleBoxFlat.new()
-	dis_norm.bg_color = Color(0.25, 0.12, 0.14, 0.9)
-	dis_norm.border_color = Color(0.85, 0.35, 0.35, 1.0)
-	dis_norm.set_border_width_all(1)
-	dis_norm.set_corner_radius_all(4)
-	btn.add_theme_stylebox_override("normal", dis_norm)
-	btn.add_theme_stylebox_override("hover", dis_norm)
-
-	var dis_foc: StyleBoxFlat = StyleBoxFlat.new()
-	dis_foc.bg_color = Color(0.35, 0.16, 0.18, 0.95)
-	dis_foc.border_color = Color(1.0, 0.92, 0.35, 1.0)
-	dis_foc.set_border_width_all(2)
-	dis_foc.set_corner_radius_all(4)
-	dis_foc.set_expand_margin_all(2)
-	btn.add_theme_stylebox_override("focus", dis_foc)
+	UiTheme.apply_button(btn, &"danger", Color(1.0, 0.65, 0.55))
 
 func _reclaim_focus() -> void:
 	if _closing:

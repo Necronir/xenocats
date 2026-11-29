@@ -102,17 +102,11 @@ func _build_ui() -> void:
 	_dev_menu_bar = DevMenuBar.new()
 	add_child(_dev_menu_bar)
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.14, 0.95)
-	st.border_color = Color(0.55, 0.35, 0.9, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(6)
-
 	var main_panel: PanelContainer = PanelContainer.new()
 	main_panel.position = Vector2(20, 24)
 	main_panel.size = Vector2(600, 328)
-	main_panel.add_theme_stylebox_override("panel", st)
+	main_panel.clip_contents = true
+	UiTheme.apply_panel(main_panel, &"PanelViolet")
 	main_panel.gui_input.connect(_on_dialogue_area_gui_input)
 	_main_panel = main_panel
 	add_child(main_panel)
@@ -123,6 +117,8 @@ func _build_ui() -> void:
 
 	var top_title: Label = Label.new()
 	top_title.text = String(_payload.get("title", "СЮЖЕТНАЯ СЦЕНА // БРЕМЕНСКИЕ МУЗЫКАНТЫ"))
+	top_title.clip_text = true
+	top_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top_title.add_theme_font_size_override("font_size", 10)
 	top_title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
 	root_vbox.add_child(top_title)
@@ -130,12 +126,7 @@ func _build_ui() -> void:
 	# Сюжетная иллюстрация («история в картинках») с контейнером обрезки для Ken Burns
 	_illustration_panel = PanelContainer.new()
 	_illustration_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var pic_st: StyleBoxFlat = StyleBoxFlat.new()
-	pic_st.bg_color = Color(0.03, 0.04, 0.08, 0.98)
-	pic_st.border_color = Color(0.35, 0.85, 1.0, 0.9)
-	pic_st.set_border_width_all(1)
-	pic_st.set_content_margin_all(2)
-	_illustration_panel.add_theme_stylebox_override("panel", pic_st)
+	UiTheme.apply_panel(_illustration_panel, &"PanelInset")
 	root_vbox.add_child(_illustration_panel)
 
 	_illustration_clip = Control.new()
@@ -199,6 +190,7 @@ func _build_ui() -> void:
 	_continue_btn.text = String(_payload.get("continue_text", "ВЕРНУТЬСЯ НА КАРТУ ->"))
 	_continue_btn.visible = false
 	_continue_btn.add_theme_font_size_override("font_size", 10)
+	_style_event_button(_continue_btn)
 	_continue_btn.pressed.connect(_on_continue_btn_pressed)
 	root_vbox.add_child(_continue_btn)
 
@@ -702,49 +694,7 @@ func _reclaim_choice_focus() -> void:
 				return
 
 func _style_event_button(btn: Button) -> void:
-	if btn == null:
-		return
-	btn.clip_text = true
-	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	btn.focus_mode = Control.FOCUS_ALL
-
-	var normal_box: StyleBoxFlat = StyleBoxFlat.new()
-	var hover_box: StyleBoxFlat = StyleBoxFlat.new()
-	var focus_box: StyleBoxFlat = StyleBoxFlat.new()
-	var pressed_box: StyleBoxFlat = StyleBoxFlat.new()
-
-	for box: StyleBoxFlat in [normal_box, hover_box, focus_box, pressed_box]:
-		box.set_corner_radius_all(3)
-		box.content_margin_left = 8
-		box.content_margin_right = 8
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
-
-	normal_box.bg_color = Color(0.08, 0.12, 0.2, 0.95)
-	normal_box.border_color = Color(0.3, 0.65, 0.85, 0.8)
-	normal_box.set_border_width_all(1)
-
-	hover_box.bg_color = Color(0.18, 0.26, 0.42, 1.0)
-	hover_box.border_color = Color(0.4, 0.9, 1.0, 1.0)
-	hover_box.set_border_width_all(2)
-
-	focus_box.bg_color = Color(0.22, 0.35, 0.55, 1.0)
-	focus_box.border_color = Color(0.35, 0.95, 1.0, 1.0)
-	focus_box.set_border_width_all(2)
-	focus_box.set_expand_margin_all(2)
-
-	pressed_box.bg_color = Color(0.32, 0.48, 0.72, 1.0)
-	pressed_box.border_color = Color(1.0, 1.0, 1.0, 1.0)
-	pressed_box.set_border_width_all(2)
-
-	btn.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
-	btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 0.3))
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.55))
-
-	btn.add_theme_stylebox_override("normal", normal_box)
-	btn.add_theme_stylebox_override("hover", hover_box)
-	btn.add_theme_stylebox_override("focus", focus_box)
-	btn.add_theme_stylebox_override("pressed", pressed_box)
+	UiTheme.apply_button(btn, &"default")
 
 func _play_inline_video_overlay(video_path: String) -> void:
 	last_video_played = video_path

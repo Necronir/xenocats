@@ -210,13 +210,8 @@ func _build_act1_ui() -> void:
 	var main_panel: PanelContainer = PanelContainer.new()
 	main_panel.position = Vector2(20, 24)
 	main_panel.size = Vector2(600, 318)
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.05, 0.07, 0.12, 0.96)
-	st.border_color = Color(0.55, 0.35, 0.9, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(8)
-	main_panel.add_theme_stylebox_override("panel", st)
+	main_panel.clip_contents = true
+	UiTheme.apply_panel(main_panel, &"PanelViolet")
 	_act1_root.add_child(main_panel)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -236,18 +231,14 @@ func _build_act1_ui() -> void:
 	_skip_cabin_btn = Button.new()
 	_skip_cabin_btn.text = "ПРОПУСТИТЬ К КОНЦЕРТУ >>"
 	_skip_cabin_btn.add_theme_font_size_override("font_size", 8)
+	UiTheme.apply_button(_skip_cabin_btn, &"default")
 	_skip_cabin_btn.pressed.connect(start_act_2_concert)
 	top_hbox.add_child(_skip_cabin_btn)
 
 	# Сюжетная иллюстрация
 	_cabin_illustration_panel = PanelContainer.new()
 	_cabin_illustration_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var pic_st: StyleBoxFlat = StyleBoxFlat.new()
-	pic_st.bg_color = Color(0.02, 0.03, 0.07, 0.98)
-	pic_st.border_color = Color(0.35, 0.85, 1.0, 0.9)
-	pic_st.set_border_width_all(1)
-	pic_st.set_content_margin_all(3)
-	_cabin_illustration_panel.add_theme_stylebox_override("panel", pic_st)
+	UiTheme.apply_panel(_cabin_illustration_panel, &"PanelInset")
 	root_vbox.add_child(_cabin_illustration_panel)
 
 	_cabin_illustration_rect = TextureRect.new()
@@ -293,6 +284,7 @@ func _build_act1_ui() -> void:
 	_next_btn.text = "Далее ->"
 	_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_next_btn.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(_next_btn, &"default")
 	_next_btn.pressed.connect(_on_next_line_pressed)
 	bottom_hbox.add_child(_next_btn)
 
@@ -301,7 +293,7 @@ func _build_act1_ui() -> void:
 	_to_concert_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_to_concert_btn.visible = false
 	_to_concert_btn.add_theme_font_size_override("font_size", 10)
-	_to_concert_btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	UiTheme.apply_button(_to_concert_btn, &"fusion", Color(1.0, 0.9, 0.35))
 	_to_concert_btn.pressed.connect(start_act_2_concert)
 	bottom_hbox.add_child(_to_concert_btn)
 
@@ -478,13 +470,8 @@ func _build_act2_ui() -> void:
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.position = Vector2(8, 6)
 	top_panel.size = Vector2(624, 26)
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.08, 0.04, 0.14, 0.92)
-	st.border_color = Color(1.0, 0.85, 0.25, 0.95)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(3)
-	st.set_content_margin_all(4)
-	top_panel.add_theme_stylebox_override("panel", st)
+	top_panel.clip_contents = true
+	UiTheme.apply_panel(top_panel, &"PanelAccent")
 	_act2_root.add_child(top_panel)
 
 	var title_lbl: Label = Label.new()
@@ -514,13 +501,7 @@ func _build_act2_ui() -> void:
 	_skip_to_hub_btn.position = Vector2(390, 324)
 	_skip_to_hub_btn.size = Vector2(242, 28)
 	_skip_to_hub_btn.add_theme_font_size_override("font_size", 9)
-	_skip_to_hub_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-	var st_btn: StyleBoxFlat = StyleBoxFlat.new()
-	st_btn.bg_color = Color(0.08, 0.05, 0.16, 0.95)
-	st_btn.border_color = Color(0.4, 0.9, 1.0, 0.9)
-	st_btn.set_border_width_all(2)
-	st_btn.set_corner_radius_all(3)
-	_skip_to_hub_btn.add_theme_stylebox_override("normal", st_btn)
+	UiTheme.apply_button(_skip_to_hub_btn, &"fusion", Color(1.0, 0.88, 0.35))
 	_skip_to_hub_btn.pressed.connect(_on_return_to_hub)
 	_act2_root.add_child(_skip_to_hub_btn)
 

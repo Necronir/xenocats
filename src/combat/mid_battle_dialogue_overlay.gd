@@ -59,17 +59,12 @@ func _build_ui() -> void:
 	backdrop.color = Color(0.02, 0.03, 0.06, 0.75)
 	add_child(backdrop)
 
-	var panel_st: StyleBoxFlat = StyleBoxFlat.new()
-	panel_st.bg_color = Color(0.07, 0.09, 0.16, 0.98)
-	panel_st.border_color = Color(0.95, 0.82, 0.35, 1.0) # Золотисто-неоновая рамка слияния
-	panel_st.set_border_width_all(2)
-	panel_st.set_corner_radius_all(6)
-	panel_st.set_content_margin_all(8)
-
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(30, 165)
 	_panel.size = Vector2(580, 185)
-	_panel.add_theme_stylebox_override("panel", panel_st)
+	_panel.clip_contents = true
+	UiTheme.apply_theme(_panel)
+	UiTheme.apply_panel(_panel, &"PanelViolet")
 	add_child(_panel)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -254,7 +249,7 @@ func _render_dialogue_state() -> void:
 		var hint_lbl: Label = Label.new()
 		var is_touch: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 		hint_lbl.text = "[D-Pad/Стик] Выбор ответа  |  [A / ПРОБЕЛ] Ответить" + ("  |  [Тач]" if is_touch else "")
-		hint_lbl.add_theme_font_size_override("font_size", 7)
+		hint_lbl.add_theme_font_size_override("font_size", 8)
 		hint_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.4, 0.8))
 		_choices_box.add_child(hint_lbl)
 
@@ -331,49 +326,7 @@ func _reclaim_choice_focus() -> void:
 				return
 
 func _style_dialogue_button(btn: Button) -> void:
-	if btn == null:
-		return
-	btn.clip_text = true
-	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	btn.focus_mode = Control.FOCUS_ALL
-
-	var normal_box: StyleBoxFlat = StyleBoxFlat.new()
-	var hover_box: StyleBoxFlat = StyleBoxFlat.new()
-	var focus_box: StyleBoxFlat = StyleBoxFlat.new()
-	var pressed_box: StyleBoxFlat = StyleBoxFlat.new()
-
-	for box: StyleBoxFlat in [normal_box, hover_box, focus_box, pressed_box]:
-		box.set_corner_radius_all(3)
-		box.content_margin_left = 8
-		box.content_margin_right = 8
-		box.content_margin_top = 4
-		box.content_margin_bottom = 4
-
-	normal_box.bg_color = Color(0.08, 0.12, 0.2, 0.95)
-	normal_box.border_color = Color(0.7, 0.6, 0.25, 0.8)
-	normal_box.set_border_width_all(1)
-
-	hover_box.bg_color = Color(0.18, 0.24, 0.38, 1.0)
-	hover_box.border_color = Color(1.0, 0.85, 0.35, 1.0)
-	hover_box.set_border_width_all(2)
-
-	focus_box.bg_color = Color(0.24, 0.34, 0.52, 1.0)
-	focus_box.border_color = Color(1.0, 0.95, 0.4, 1.0)
-	focus_box.set_border_width_all(2)
-	focus_box.set_expand_margin_all(2)
-
-	pressed_box.bg_color = Color(0.35, 0.45, 0.65, 1.0)
-	pressed_box.border_color = Color(1.0, 1.0, 1.0, 1.0)
-	pressed_box.set_border_width_all(2)
-
-	btn.add_theme_color_override("font_color", Color(0.95, 0.92, 0.82))
-	btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 0.3))
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.55))
-
-	btn.add_theme_stylebox_override("normal", normal_box)
-	btn.add_theme_stylebox_override("hover", hover_box)
-	btn.add_theme_stylebox_override("focus", focus_box)
-	btn.add_theme_stylebox_override("pressed", pressed_box)
+	UiTheme.apply_button(btn, &"fusion")
 
 func select_choice(index: int) -> void:
 	if index < 0 or index >= _choices.size():

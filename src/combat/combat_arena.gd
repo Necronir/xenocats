@@ -88,7 +88,7 @@ signal mid_battle_dialogue_completed(timeline: String)
 
 # UI узлы
 var _top_bar_label: Label = null
-var _sync_bar: ProgressBar = null
+var _sync_bar: HarmonyVuMeter = null
 var _pause_btn: Button = null
 var _dev_boss_btn: Button = null
 var _dev_win_btn: Button = null
@@ -199,7 +199,7 @@ func _build_visual_hierarchy() -> void:
 	_build_target_reticle()
 
 	# 3. Верхняя информационная панель (Очередь ходов + Шкала Гармонии + Меню разработчика)
-	var top_panel: PanelContainer = _make_styled_panel(Rect2(6, 4, 628, 28))
+	var top_panel: PanelContainer = _make_styled_panel(Rect2(6, 4, 628, 28), &"PanelCompact")
 	top_panel.clip_contents = true
 	add_child(top_panel)
 	var top_hbox: HBoxContainer = HBoxContainer.new()
@@ -220,11 +220,11 @@ func _build_visual_hierarchy() -> void:
 	sync_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	top_hbox.add_child(sync_lbl)
 
-	_sync_bar = ProgressBar.new()
-	_sync_bar.custom_minimum_size = Vector2(80, 14)
-	_sync_bar.max_value = 100
-	_sync_bar.value = SaveManager.sync_gauge
-	_sync_bar.show_percentage = true
+	_sync_bar = HarmonyVuMeter.new()
+	_sync_bar.name = "HarmonyVuMeter"
+	_sync_bar.custom_minimum_size = Vector2(104, 18)
+	_sync_bar.max_value = 100.0
+	_sync_bar.value = float(SaveManager.sync_gauge)
 	top_hbox.add_child(_sync_bar)
 
 	var pause_btn: Button = Button.new()
@@ -271,9 +271,12 @@ func _build_visual_hierarchy() -> void:
 		SaveManager.settings.changed.connect(_sync_dev_visibility)
 
 	# 4. Лог боевых сообщений
-	var log_panel: PanelContainer = _make_styled_panel(Rect2(6, 34, 628, 22))
+	var log_panel: PanelContainer = _make_styled_panel(Rect2(6, 34, 628, 22), &"PanelCompact")
+	log_panel.clip_contents = true
 	add_child(log_panel)
 	_log_label = Label.new()
+	_log_label.clip_text = true
+	_log_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_log_label.add_theme_font_size_override("font_size", 10)
 	_log_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.72))
 	_log_label.text = "Боевая тревога! Отстреливайте детали элиток и боссов!"
@@ -281,6 +284,7 @@ func _build_visual_hierarchy() -> void:
 
 	# 5. Нижняя панель HUD (Статус 4 котов слева + Меню действий и прицеливания справа)
 	var bottom_panel: PanelContainer = _make_styled_panel(Rect2(6, 232, 628, 124))
+	bottom_panel.clip_contents = true
 	add_child(bottom_panel)
 	var bottom_hbox: HBoxContainer = HBoxContainer.new()
 	bottom_hbox.add_theme_constant_override("separation", 8)
@@ -326,7 +330,7 @@ func _build_visual_hierarchy() -> void:
 	add_child(_dodge_arena)
 
 	# 8. Оверлей завершения боя (Победа / Поражение)
-	_end_overlay = _make_styled_panel(Rect2(140, 76, 360, 170))
+	_end_overlay = _make_styled_panel(Rect2(140, 76, 360, 170), &"PanelAccent")
 	_end_overlay.visible = false
 	add_child(_end_overlay)
 	var end_vbox: VBoxContainer = VBoxContainer.new()
@@ -366,17 +370,11 @@ func _build_visual_hierarchy() -> void:
 	_style_combat_button(_end_btn, &"default")
 	end_vbox.add_child(_end_btn)
 
-func _make_styled_panel(rect: Rect2) -> PanelContainer:
+func _make_styled_panel(rect: Rect2, variation: StringName = &"") -> PanelContainer:
 	var p: PanelContainer = PanelContainer.new()
 	p.position = rect.position
 	p.size = rect.size
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.12, 0.92)
-	st.border_color = Color(0.28, 0.55, 0.75, 0.95)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(3)
-	st.set_content_margin_all(4)
-	p.add_theme_stylebox_override("panel", st)
+	UiTheme.apply_panel(p, variation)
 	return p
 
 func _init_combat_entities() -> void:
@@ -2138,7 +2136,7 @@ func _play_final_boss_immune_interference_vfx(enemy_idx: int) -> void:
 	_trigger_screenshake(float(vfx_spec["screenshake_amplitude"]), float(vfx_spec["screenshake_duration"]))
 
 func _refresh_hud() -> void:
-	_sync_bar.value = SaveManager.sync_gauge
+	_sync_bar.value = float(SaveManager.sync_gauge)
 
 	# Обновляем визуальное состояние модульных спрайтов и партиклов котов
 	for i: int in range(_party.size()):
@@ -2266,13 +2264,7 @@ func _refresh_hud() -> void:
 		pyr_card.name = "PyramidTotemCard"
 		pyr_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pyr_card.clip_contents = true
-		var pst: StyleBoxFlat = StyleBoxFlat.new()
-		pst.bg_color = Color(0.14, 0.12, 0.22, 0.96)
-		pst.border_color = Color(1.0, 0.86, 0.28, 1.0)
-		pst.set_border_width_all(2)
-		pst.set_corner_radius_all(4)
-		pst.set_content_margin_all(5)
-		pyr_card.add_theme_stylebox_override("panel", pst)
+		UiTheme.apply_panel(pyr_card, &"PanelAccent")
 		_party_status_box.add_child(pyr_card)
 
 		var pv: VBoxContainer = VBoxContainer.new()
@@ -2352,16 +2344,11 @@ func _refresh_hud() -> void:
 			var card: PanelContainer = PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.clip_contents = true
-			var cst: StyleBoxFlat = StyleBoxFlat.new()
 			var is_active_turn: bool = (
 				_fsm.current_state == CombatFSM.State.PLAYER_SELECT_ACTION
 				or _fsm.current_state == CombatFSM.State.PLAYER_SELECT_TARGET
 			) and (_active_cat_index == idx)
-			cst.bg_color = Color(0.11, 0.16, 0.24, 0.95) if is_active_turn else Color(0.07, 0.09, 0.14, 0.9)
-			cst.border_color = Color(0.95, 0.85, 0.3, 1.0) if is_active_turn else Color(0.25, 0.35, 0.45, 0.8)
-			cst.set_border_width_all(1)
-			cst.set_content_margin_all(3)
-			card.add_theme_stylebox_override("panel", cst)
+			UiTheme.apply_panel(card, &"PanelCardActive" if is_active_turn else &"PanelCard")
 			_party_status_box.add_child(card)
 
 			var cv: VBoxContainer = VBoxContainer.new()
@@ -2381,7 +2368,7 @@ func _refresh_hud() -> void:
 			title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			title_l.tooltip_text = title_l.text
 			title_l.mouse_filter = Control.MOUSE_FILTER_PASS
-			title_l.add_theme_font_size_override("font_size", 9)
+			title_l.add_theme_font_size_override("font_size", 8)
 			title_l.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0) if c.is_alive() else Color(0.6, 0.3, 0.3))
 			cv.add_child(title_l)
 
@@ -2391,24 +2378,45 @@ func _refresh_hud() -> void:
 
 			var spd_l: Label = Label.new()
 			spd_l.text = "Иниц: " + str(c.get_initiative_score()) + (" (НОГИ СЛОМ!)" if c.legs_part.is_broken() else "")
+			spd_l.clip_text = true
+			spd_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			spd_l.add_theme_font_size_override("font_size", 8)
 			cv.add_child(spd_l)
 
 	_refresh_combat_outlines()
 
-func _make_part_hp_row(prefix: String, part: PartInstance, col: Color) -> Label:
+func _make_part_hp_row(prefix: String, part: PartInstance, col: Color) -> VBoxContainer:
+	var row: VBoxContainer = VBoxContainer.new()
+	row.add_theme_constant_override("separation", 1)
+
 	var l: Label = Label.new()
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
 	l.add_theme_font_size_override("font_size", 8)
 	if part == null:
 		l.text = prefix + " -"
-		return l
+		row.add_child(l)
+		return row
+
 	if part.is_broken():
 		l.text = prefix + " 0/" + str(part.get_max_hp()) + " [СЛОМ]"
 		l.add_theme_color_override("font_color", Color(0.95, 0.35, 0.35))
 	else:
-		l.text = prefix + " " + str(part.current_hp) + "/" + str(part.get_max_hp()) + " (Бр:" + str(part.get_armor()) + ")"
+		l.text = prefix + " " + str(part.current_hp) + "/" + str(part.get_max_hp())
 		l.add_theme_color_override("font_color", col)
-	return l
+	l.tooltip_text = prefix + " " + str(part.current_hp) + "/" + str(part.get_max_hp()) + " (Броня: " + str(part.get_armor()) + ")"
+	row.add_child(l)
+
+	var bar: SegmentedHpBar = SegmentedHpBar.new()
+	bar.name = "PartHpBar_" + prefix.rstrip(":")
+	bar.segment_count = 8
+	bar.custom_minimum_size = Vector2(0, 5)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.set_hp(part.current_hp, part.get_max_hp(), col)
+	row.add_child(bar)
+
+	return row
 
 # --- Логика раундов и очереди инициативы (по Ногам) ---
 
@@ -3462,100 +3470,7 @@ func _is_node_in_combat_menu(ctrl: Control) -> bool:
 	return false
 
 func _style_combat_button(btn: Button, style_variant: StringName = &"default") -> void:
-	if btn == null:
-		return
-
-	btn.clip_text = true
-	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	btn.focus_mode = Control.FOCUS_ALL
-
-	var normal_box: StyleBoxFlat = StyleBoxFlat.new()
-	var hover_box: StyleBoxFlat = StyleBoxFlat.new()
-	var focus_box: StyleBoxFlat = StyleBoxFlat.new()
-	var pressed_box: StyleBoxFlat = StyleBoxFlat.new()
-	var disabled_box: StyleBoxFlat = StyleBoxFlat.new()
-
-	for box: StyleBoxFlat in [normal_box, hover_box, focus_box, pressed_box, disabled_box]:
-		box.set_corner_radius_all(3)
-		box.content_margin_left = 6
-		box.content_margin_right = 6
-		box.content_margin_top = 3
-		box.content_margin_bottom = 3
-
-	if style_variant == &"fusion":
-		normal_box.bg_color = Color(0.18, 0.15, 0.06, 0.92)
-		normal_box.border_color = Color(0.85, 0.72, 0.22, 0.9)
-		normal_box.set_border_width_all(1)
-
-		hover_box.bg_color = Color(0.28, 0.23, 0.08, 0.98)
-		hover_box.border_color = Color(1.0, 0.9, 0.35, 1.0)
-		hover_box.set_border_width_all(2)
-
-		focus_box.bg_color = Color(0.35, 0.28, 0.1, 1.0)
-		focus_box.border_color = Color(1.0, 0.96, 0.45, 1.0)
-		focus_box.set_border_width_all(2)
-		focus_box.set_expand_margin_all(2)
-
-		pressed_box.bg_color = Color(0.5, 0.4, 0.15, 1.0)
-		pressed_box.border_color = Color(1.0, 1.0, 0.8, 1.0)
-		pressed_box.set_border_width_all(2)
-
-		btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.4))
-		btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 0.7))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.6))
-	elif style_variant == &"back":
-		normal_box.bg_color = Color(0.14, 0.09, 0.12, 0.92)
-		normal_box.border_color = Color(0.55, 0.32, 0.42, 0.85)
-		normal_box.set_border_width_all(1)
-
-		hover_box.bg_color = Color(0.24, 0.13, 0.18, 0.98)
-		hover_box.border_color = Color(0.85, 0.45, 0.58, 1.0)
-		hover_box.set_border_width_all(2)
-
-		focus_box.bg_color = Color(0.3, 0.15, 0.22, 1.0)
-		focus_box.border_color = Color(1.0, 0.55, 0.7, 1.0)
-		focus_box.set_border_width_all(2)
-		focus_box.set_expand_margin_all(2)
-
-		pressed_box.bg_color = Color(0.45, 0.2, 0.3, 1.0)
-		pressed_box.border_color = Color(1.0, 0.85, 0.9, 1.0)
-		pressed_box.set_border_width_all(2)
-
-		btn.add_theme_color_override("font_color", Color(0.95, 0.78, 0.85))
-		btn.add_theme_color_override("font_focus_color", Color(1.0, 0.9, 0.95))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.85, 0.9))
-	else:
-		normal_box.bg_color = Color(0.08, 0.12, 0.18, 0.92)
-		normal_box.border_color = Color(0.24, 0.46, 0.68, 0.85)
-		normal_box.set_border_width_all(1)
-
-		hover_box.bg_color = Color(0.15, 0.25, 0.38, 0.98)
-		hover_box.border_color = Color(0.4, 0.82, 1.0, 1.0)
-		hover_box.set_border_width_all(2)
-
-		focus_box.bg_color = Color(0.18, 0.32, 0.52, 1.0)
-		focus_box.border_color = Color(0.35, 0.95, 1.0, 1.0)
-		focus_box.set_border_width_all(2)
-		focus_box.set_expand_margin_all(2)
-
-		pressed_box.bg_color = Color(0.26, 0.48, 0.75, 1.0)
-		pressed_box.border_color = Color(0.8, 0.96, 1.0, 1.0)
-		pressed_box.set_border_width_all(2)
-
-		btn.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
-		btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 0.35))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.55))
-
-	disabled_box.bg_color = Color(0.05, 0.07, 0.1, 0.6)
-	disabled_box.border_color = Color(0.2, 0.22, 0.28, 0.45)
-	disabled_box.set_border_width_all(1)
-	btn.add_theme_color_override("font_disabled_color", Color(0.42, 0.45, 0.5, 0.65))
-
-	btn.add_theme_stylebox_override("normal", normal_box)
-	btn.add_theme_stylebox_override("hover", hover_box)
-	btn.add_theme_stylebox_override("focus", focus_box)
-	btn.add_theme_stylebox_override("pressed", pressed_box)
-	btn.add_theme_stylebox_override("disabled", disabled_box)
+	UiTheme.apply_button(btn, style_variant)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _target_box != null and _target_box.visible:

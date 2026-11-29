@@ -157,12 +157,7 @@ func _build_ui() -> void:
 	top_bar.position = Vector2(8, 30)
 	top_bar.size = Vector2(624, 28)
 	top_bar.clip_contents = true
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.13, 0.94)
-	st.border_color = Color(0.3, 0.7, 0.95, 1.0)
-	st.set_border_width_all(1)
-	st.set_content_margin_all(3)
-	top_bar.add_theme_stylebox_override("panel", st)
+	UiTheme.apply_panel(top_bar, &"PanelCompact")
 	add_child(top_bar)
 
 	var top_hbox: HBoxContainer = HBoxContainer.new()
@@ -237,12 +232,8 @@ func _build_ui() -> void:
 	var map_panel: PanelContainer = PanelContainer.new()
 	map_panel.position = Vector2(8, 60)
 	map_panel.size = Vector2(624, 250)
-	var map_st: StyleBoxFlat = StyleBoxFlat.new()
-	map_st.bg_color = Color(0.05, 0.07, 0.12, 0.72)
-	map_st.border_color = st.border_color
-	map_st.set_border_width_all(1)
-	map_st.set_content_margin_all(3)
-	map_panel.add_theme_stylebox_override("panel", map_st)
+	map_panel.clip_contents = true
+	UiTheme.apply_panel(map_panel, &"PanelInset")
 	add_child(map_panel)
 
 	_scroll = ScrollContainer.new()
@@ -262,7 +253,8 @@ func _build_ui() -> void:
 	var legend_panel: PanelContainer = PanelContainer.new()
 	legend_panel.position = Vector2(8, 314)
 	legend_panel.size = Vector2(624, 40)
-	legend_panel.add_theme_stylebox_override("panel", st)
+	legend_panel.clip_contents = true
+	UiTheme.apply_panel(legend_panel, &"PanelCompact")
 	add_child(legend_panel)
 
 	var leg_vbox: VBoxContainer = VBoxContainer.new()
@@ -828,10 +820,5 @@ func _reclaim_map_focus() -> void:
 		_fast_boss_btn.grab_focus()
 
 func _style_top_bar_button(btn: Button) -> void:
-	var foc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	foc_sb.bg_color = Color(0.18, 0.24, 0.35, 0.95)
-	foc_sb.border_color = Color(1.0, 0.9, 0.35, 1.0)
-	foc_sb.set_border_width_all(2)
-	foc_sb.set_corner_radius_all(3)
-	foc_sb.set_expand_margin_all(1)
-	btn.add_theme_stylebox_override("focus", foc_sb)
+	var preserved_col: Color = btn.get_theme_color("font_color") if (btn != null and btn.has_theme_color_override("font_color")) else Color(-1.0, -1.0, -1.0, -1.0)
+	UiTheme.apply_button(btn, &"default", preserved_col)

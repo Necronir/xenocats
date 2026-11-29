@@ -27,17 +27,13 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(360, 326)
 	size = Vector2(360, 326)
 	position = Vector2((640.0 - 360.0) * 0.5, (360.0 - 326.0) * 0.5)
+	clip_contents = true
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.14, 0.98)
-	st.border_color = Color(0.35, 0.85, 1.0, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(10)
-	add_theme_stylebox_override("panel", st)
+	UiTheme.apply_theme(self)
+	UiTheme.apply_panel(self, &"PanelAccent")
 
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 3)
 	add_child(vbox)
 
 	var title_lbl: Label = Label.new()
@@ -130,6 +126,7 @@ func _ready() -> void:
 	_reset_tutorials_btn = Button.new()
 	_reset_tutorials_btn.text = "Сбросить подсказки"
 	_reset_tutorials_btn.add_theme_font_size_override("font_size", 8)
+	UiTheme.apply_button(_reset_tutorials_btn, &"default")
 	_reset_tutorials_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -144,7 +141,7 @@ func _ready() -> void:
 	_reset_progress_btn = Button.new()
 	_reset_progress_btn.text = "⚠ СБРОСИТЬ ВЕСЬ ПРОГРЕСС (NEW GAME)"
 	_reset_progress_btn.add_theme_font_size_override("font_size", 9)
-	_reset_progress_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	UiTheme.apply_button(_reset_progress_btn, &"danger", Color(1.0, 0.45, 0.45))
 	_reset_progress_btn.pressed.connect(func() -> void:
 		if not _reset_progress_armed:
 			_reset_progress_armed = true
@@ -176,7 +173,7 @@ func _ready() -> void:
 	_close_btn = Button.new()
 	_close_btn.text = "НАЗАД / СОХРАНИТЬ"
 	_close_btn.add_theme_font_size_override("font_size", 10)
-	_close_btn.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
+	UiTheme.apply_button(_close_btn, &"fusion", Color(0.4, 0.95, 1.0))
 	_close_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		close_panel()

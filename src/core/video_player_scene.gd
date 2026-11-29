@@ -57,17 +57,14 @@ func _build_ui() -> void:
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.position = Vector2(8, 6)
 	top_panel.size = Vector2(624, 22)
-	var st_top: StyleBoxFlat = StyleBoxFlat.new()
-	st_top.bg_color = Color(0.04, 0.06, 0.1, 0.82)
-	st_top.border_color = Color(0.35, 0.85, 1.0, 0.75)
-	st_top.set_border_width_all(1)
-	st_top.set_corner_radius_all(3)
-	st_top.set_content_margin_all(3)
-	top_panel.add_theme_stylebox_override("panel", st_top)
+	top_panel.clip_contents = true
+	UiTheme.apply_panel(top_panel, &"PanelCompact")
 	add_child(top_panel)
 
 	_title_label = Label.new()
 	_title_label.text = "▶ СЮЖЕТНАЯ КАТ-СЦЕНА"
+	_title_label.clip_text = true
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_label.add_theme_font_size_override("font_size", 9)
 	_title_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
 	top_panel.add_child(_title_label)
@@ -78,13 +75,7 @@ func _build_ui() -> void:
 	_skip_btn.position = Vector2(400, 326)
 	_skip_btn.size = Vector2(232, 26)
 	_skip_btn.add_theme_font_size_override("font_size", 9)
-	_skip_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
-	var st_skip: StyleBoxFlat = StyleBoxFlat.new()
-	st_skip.bg_color = Color(0.06, 0.08, 0.14, 0.88)
-	st_skip.border_color = Color(0.9, 0.65, 0.25, 0.9)
-	st_skip.set_border_width_all(1)
-	st_skip.set_corner_radius_all(3)
-	_skip_btn.add_theme_stylebox_override("normal", st_skip)
+	UiTheme.apply_button(_skip_btn, &"fusion", Color(1.0, 0.85, 0.35))
 	_skip_btn.pressed.connect(_on_skip_pressed)
 	add_child(_skip_btn)
 

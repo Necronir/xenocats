@@ -61,36 +61,31 @@ func _build_ui() -> void:
 	_backdrop.color = Color(0.0, 0.0, 0.0, 0.65)
 	add_child(_backdrop)
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.14, 0.98)
-	st.border_color = Color(0.35, 0.85, 1.0, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(12)
-
 	# 1. Главная панель паузы
 	_main_panel = PanelContainer.new()
 	_main_panel.position = Vector2(170, 62)
 	_main_panel.size = Vector2(300, 236)
-	_main_panel.add_theme_stylebox_override("panel", st)
+	_main_panel.clip_contents = true
+	UiTheme.apply_theme(_main_panel)
+	UiTheme.apply_panel(_main_panel, &"PanelAccent")
 	add_child(_main_panel)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	_main_panel.add_child(vbox)
 
 	var title_lbl: Label = Label.new()
 	title_lbl.text = "|| ПАУЗА // ЧАСТОТА БРЕМЕН-4"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override("font_size", 12)
+	title_lbl.add_theme_font_size_override("font_size", 11)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	vbox.add_child(title_lbl)
 
 	_resume_btn = _make_menu_button("ПРОДОЛЖИТЬ [ESC]", Color(0.4, 1.0, 0.6), func() -> void:
 		AudioManager.play_sfx("ui_click")
 		close()
-	)
+	, &"fusion")
 	vbox.add_child(_resume_btn)
 
 	_settings_btn = _make_menu_button("⚙ НАСТРОЙКИ ЗВУКА И ЭКРАНА", Color(0.4, 0.95, 1.0), func() -> void:
@@ -109,7 +104,7 @@ func _build_ui() -> void:
 	_retry_battle_btn = _make_menu_button("<> ПЕРЕИГРАТЬ БОЙ С НАЧАЛА", Color(1.0, 0.78, 0.35), retry_current_battle)
 	vbox.add_child(_retry_battle_btn)
 
-	_hub_btn = _make_menu_button("<- В ЛАГЕРЬ БРОДЯГ (ХАБ)", Color(1.0, 0.55, 0.55), return_to_hub)
+	_hub_btn = _make_menu_button("<- В ЛАГЕРЬ БРОДЯГ (ХАБ)", Color(1.0, 0.55, 0.55), return_to_hub, &"danger")
 	vbox.add_child(_hub_btn)
 
 	# 2. Вложенная панель настроек
@@ -127,7 +122,9 @@ func _build_ui() -> void:
 	_tutorials_panel.position = Vector2(140, 56)
 	_tutorials_panel.size = Vector2(360, 248)
 	_tutorials_panel.visible = false
-	_tutorials_panel.add_theme_stylebox_override("panel", st)
+	_tutorials_panel.clip_contents = true
+	UiTheme.apply_theme(_tutorials_panel)
+	UiTheme.apply_panel(_tutorials_panel, &"PanelAccent")
 	add_child(_tutorials_panel)
 
 	var tut_vbox: VBoxContainer = VBoxContainer.new()
@@ -152,12 +149,17 @@ func _build_ui() -> void:
 	)
 	tut_vbox.add_child(tut_back_btn)
 
-func _make_menu_button(text_str: String, font_col: Color, on_press: Callable) -> Button:
+func _make_menu_button(
+	text_str: String,
+	font_col: Color,
+	on_press: Callable,
+	variant: StringName = &"default"
+) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text_str
-	btn.custom_minimum_size = Vector2(240, 28)
+	btn.custom_minimum_size = Vector2(240, 24)
 	btn.add_theme_font_size_override("font_size", 9)
-	btn.add_theme_color_override("font_color", font_col)
+	UiTheme.apply_button(btn, variant, font_col)
 	btn.pressed.connect(on_press)
 	return btn
 
