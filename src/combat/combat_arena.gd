@@ -216,7 +216,7 @@ func _build_visual_hierarchy() -> void:
 
 	var sync_lbl: Label = Label.new()
 	sync_lbl.text = "ГАРМОНИЯ:"
-	sync_lbl.add_theme_font_size_override("font_size", 9)
+	sync_lbl.add_theme_font_size_override("font_size", 10)
 	sync_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	top_hbox.add_child(sync_lbl)
 
@@ -230,7 +230,7 @@ func _build_visual_hierarchy() -> void:
 	var pause_btn: Button = Button.new()
 	pause_btn.text = "|| МЕНЮ"
 	pause_btn.custom_minimum_size = Vector2(56, 20)
-	pause_btn.add_theme_font_size_override("font_size", 9)
+	pause_btn.add_theme_font_size_override("font_size", 10)
 	_style_combat_button(pause_btn, &"default")
 	pause_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -241,7 +241,7 @@ func _build_visual_hierarchy() -> void:
 
 	_dev_boss_btn = Button.new()
 	_dev_boss_btn.text = "DEV: К БОССУ"
-	_dev_boss_btn.add_theme_font_size_override("font_size", 8)
+	_dev_boss_btn.add_theme_font_size_override("font_size", 10)
 	_dev_boss_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	_dev_boss_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -251,7 +251,7 @@ func _build_visual_hierarchy() -> void:
 
 	_dev_win_btn = Button.new()
 	_dev_win_btn.text = "DEV: ПОБЕДА"
-	_dev_win_btn.add_theme_font_size_override("font_size", 8)
+	_dev_win_btn.add_theme_font_size_override("font_size", 10)
 	_dev_win_btn.add_theme_color_override("font_color", Color(0.45, 1.0, 0.6))
 	_dev_win_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -348,7 +348,7 @@ func _build_visual_hierarchy() -> void:
 
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_font_size_override("font_size", 14)
+	_end_title.add_theme_font_size_override("font_size", 10)
 	end_vbox.add_child(_end_title)
 
 	_end_desc = Label.new()
@@ -366,7 +366,7 @@ func _build_visual_hierarchy() -> void:
 
 	_end_btn = Button.new()
 	_end_btn.text = "ПРОДОЛЖИТЬ"
-	_end_btn.add_theme_font_size_override("font_size", 11)
+	_end_btn.add_theme_font_size_override("font_size", 10)
 	_style_combat_button(_end_btn, &"default")
 	end_vbox.add_child(_end_btn)
 
@@ -608,7 +608,7 @@ func spawn_damage_number(spawn_pos: Vector2, text: String, color: Color = Color.
 	lbl.position = spawn_pos + Vector2(_rng.randf_range(-6.0, 6.0) - 25.0, -32.0)
 	lbl.custom_minimum_size = Vector2(50, 18)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 11 if is_crit else 9)
+	lbl.add_theme_font_size_override("font_size", 20 if is_crit else 10)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.08, 0.12, 1.0))
 	lbl.add_theme_constant_override("outline_size", 3 if is_crit else 2)
@@ -1246,7 +1246,7 @@ func _build_target_reticle() -> void:
 	_reticle_label.custom_minimum_size = Vector2(110, 14)
 	_reticle_label.position = Vector2(-55, -28)
 	_reticle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_reticle_label.add_theme_font_size_override("font_size", 8)
+	_reticle_label.add_theme_font_size_override("font_size", 10)
 	_reticle_label.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 1.0))
 	_reticle_label.add_theme_constant_override("outline_size", 2)
 	_target_reticle.add_child(_reticle_label)
@@ -1688,7 +1688,7 @@ func _spawn_cat_rigs() -> void:
 		name_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.08, 0.12, 1.0))
 		name_lbl.add_theme_constant_override("outline_size", 2)
 		name_lbl.text = cat.display_name
-		name_lbl.add_theme_font_size_override("font_size", 8)
+		name_lbl.add_theme_font_size_override("font_size", 10)
 		root.add_child(name_lbl)
 
 		_cat_rigs.append({
@@ -1859,7 +1859,7 @@ func _spawn_enemy_rigs() -> void:
 		info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info_lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.08, 0.12, 1.0))
 		info_lbl.add_theme_constant_override("outline_size", 2)
-		info_lbl.add_theme_font_size_override("font_size", 8)
+		info_lbl.add_theme_font_size_override("font_size", 10)
 		root.add_child(info_lbl)
 
 		var boss_aura_dict: Dictionary = {}
@@ -2279,7 +2279,7 @@ func _refresh_hud() -> void:
 		)
 		var p_title_str: String = CombatFusionController.get_tier_title(_fusion_controller.current_tier) if (_fusion_controller != null and _fusion_controller.is_active()) else get_pyramid_title(_pyramid_tier)
 		p_title.text = "★ " + p_title_str + " | " + band_str
-		p_title.add_theme_font_size_override("font_size", 9)
+		p_title.add_theme_font_size_override("font_size", 10)
 		p_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
 		p_title.clip_text = true
 		p_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2315,7 +2315,7 @@ func _refresh_hud() -> void:
 			"СВОДНЫЙ ПУЛ HP ТОТЕМА: " + str(_pyramid_current_hp) + "/" + str(_pyramid_max_hp)
 			+ " HP (Урон по пулу: -" + str(_pyramid_damage_taken) + " HP)"
 		)
-		_pyramid_hp_label.add_theme_font_size_override("font_size", 9)
+		_pyramid_hp_label.add_theme_font_size_override("font_size", 10)
 		_pyramid_hp_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 		_pyramid_hp_label.clip_text = true
 		_pyramid_hp_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2332,7 +2332,7 @@ func _refresh_hud() -> void:
 						intact_parts += 1
 		var p_sub: Label = Label.new()
 		p_sub.text = "В стыковке (" + str(intact_parts) + " дет.): " + ", ".join(cat_names)
-		p_sub.add_theme_font_size_override("font_size", 8)
+		p_sub.add_theme_font_size_override("font_size", 10)
 		p_sub.add_theme_color_override("font_color", Color(0.85, 0.88, 0.95))
 		p_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p_sub.custom_minimum_size = Vector2(0, 0)
@@ -2352,7 +2352,7 @@ func _refresh_hud() -> void:
 			_party_status_box.add_child(card)
 
 			var cv: VBoxContainer = VBoxContainer.new()
-			cv.add_theme_constant_override("separation", 1)
+			cv.add_theme_constant_override("separation", 0)
 			card.add_child(cv)
 
 			var title_l: Label = Label.new()
@@ -2368,7 +2368,7 @@ func _refresh_hud() -> void:
 			title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			title_l.tooltip_text = title_l.text
 			title_l.mouse_filter = Control.MOUSE_FILTER_PASS
-			title_l.add_theme_font_size_override("font_size", 8)
+			title_l.add_theme_font_size_override("font_size", 10)
 			title_l.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0) if c.is_alive() else Color(0.6, 0.3, 0.3))
 			cv.add_child(title_l)
 
@@ -2380,20 +2380,20 @@ func _refresh_hud() -> void:
 			spd_l.text = "Иниц: " + str(c.get_initiative_score()) + (" (НОГИ СЛОМ!)" if c.legs_part.is_broken() else "")
 			spd_l.clip_text = true
 			spd_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			spd_l.add_theme_font_size_override("font_size", 8)
+			spd_l.add_theme_font_size_override("font_size", 10)
 			cv.add_child(spd_l)
 
 	_refresh_combat_outlines()
 
 func _make_part_hp_row(prefix: String, part: PartInstance, col: Color) -> VBoxContainer:
 	var row: VBoxContainer = VBoxContainer.new()
-	row.add_theme_constant_override("separation", 1)
+	row.add_theme_constant_override("separation", 0)
 
 	var l: Label = Label.new()
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.mouse_filter = Control.MOUSE_FILTER_PASS
-	l.add_theme_font_size_override("font_size", 8)
+	l.add_theme_font_size_override("font_size", 10)
 	if part == null:
 		l.text = prefix + " -"
 		row.add_child(l)
@@ -2636,7 +2636,7 @@ func _begin_player_turn(cat_index: int) -> void:
 	if _pyramid_overheat_rounds > 0 and not _pyramid_active:
 		var cool_lbl: Label = Label.new()
 		cool_lbl.text = "⚡ Резонатор «Бремен» остывает (перегрев)..."
-		cool_lbl.add_theme_font_size_override("font_size", 8)
+		cool_lbl.add_theme_font_size_override("font_size", 10)
 		cool_lbl.add_theme_color_override("font_color", Color(0.85, 0.65, 0.35))
 		_action_box.add_child(cool_lbl)
 	elif not _pyramid_active and _pyramid_overheat_rounds <= 0:
@@ -2658,7 +2658,7 @@ func _begin_player_turn(cat_index: int) -> void:
 			btn.name = "FusionButton_Tier" + str(int(t))
 			var t_name: String = CombatFusionController.get_tier_name(t)
 			var t_tip: String = CombatFusionController.get_tier_tooltip(t)
-			btn.add_theme_font_size_override("font_size", 9)
+			btn.add_theme_font_size_override("font_size", 10)
 			btn.clip_text = true
 			btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
@@ -2708,7 +2708,7 @@ func _begin_player_turn(cat_index: int) -> void:
 		btn.tooltip_text = btn.text + "\n" + sk.description
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.add_theme_font_size_override("font_size", 9)
+		btn.add_theme_font_size_override("font_size", 10)
 		_style_combat_button(btn, &"default")
 		var is_aoe_sk: bool = (sk.target_type == SkillData.TargetType.ALL_ENEMIES)
 		btn.focus_entered.connect(func() -> void:
@@ -2727,7 +2727,7 @@ func _begin_player_turn(cat_index: int) -> void:
 	var hint_lbl: Label = Label.new()
 	var is_touch_a: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 	hint_lbl.text = "[D-Pad/Стик] Выбор | [A] Удар" + (" | [Тач]" if is_touch_a else "")
-	hint_lbl.add_theme_font_size_override("font_size", 7)
+	hint_lbl.add_theme_font_size_override("font_size", 10)
 	hint_lbl.add_theme_color_override("font_color", Color(0.45, 0.72, 0.88, 0.8))
 	_action_box.add_child(hint_lbl)
 
@@ -3237,7 +3237,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 
 	var t_lbl: Label = Label.new()
 	t_lbl.text = "ВЫБЕРИТЕ ЦЕЛЬ (" + sk.skill_name + "):"
-	t_lbl.add_theme_font_size_override("font_size", 9)
+	t_lbl.add_theme_font_size_override("font_size", 10)
 	t_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_target_box.add_child(t_lbl)
 
@@ -3260,7 +3260,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 			var seg: BossColoredSegment = fbc.get_current_segment()
 			var seg_btn: Button = Button.new()
 			seg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			seg_btn.add_theme_font_size_override("font_size", 8)
+			seg_btn.add_theme_font_size_override("font_size", 10)
 			var col_str: String = BossColoredSegment.color_to_russian(seg.affinity_color)
 			var g_col: Color = BossColoredSegment.color_to_godot_color(seg.affinity_color)
 			seg_btn.text = "СЕГМЕНТ [ФАЗА " + str(fbc.current_phase) + "]: " + seg.segment_name + " (" + str(seg.current_hp) + " HP) - " + col_str
@@ -3288,7 +3288,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 			if living_enemies_count > 1:
 				var m_hdr: Label = Label.new()
 				m_hdr.text = "▶ " + str(e_idx + 1) + ". " + en.data.enemy_name + (" [ЭЛИТА]" if (en.data != null and en.data.is_elite) else "") + ":"
-				m_hdr.add_theme_font_size_override("font_size", 8)
+				m_hdr.add_theme_font_size_override("font_size", 10)
 				m_hdr.add_theme_color_override("font_color", Color(0.95, 0.8, 0.4))
 				_target_box.add_child(m_hdr)
 
@@ -3301,7 +3301,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 					continue
 				var p_btn: Button = Button.new()
 				p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				p_btn.add_theme_font_size_override("font_size", 8)
+				p_btn.add_theme_font_size_override("font_size", 10)
 				var s_name: String = "КОРПУС"
 				if slot == PartData.PartSlot.ARMS:
 					s_name = "ОРУЖИЕ / РУКИ"
@@ -3345,7 +3345,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 			e_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var mob_prefix: String = ("▶ " + str(e_idx + 1) + ". ") if living_enemies_count > 1 else ""
 			e_btn.text = mob_prefix + en.data.enemy_name + " (HP: " + str(en.current_hp) + "/" + str(en.data.max_hp) + ")"
-			e_btn.add_theme_font_size_override("font_size", 9)
+			e_btn.add_theme_font_size_override("font_size", 10)
 			_style_combat_button(e_btn, &"default")
 			if first_highlight_enemy < 0:
 				first_highlight_enemy = e_idx
@@ -3368,7 +3368,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 	var back_btn: Button = Button.new()
 	back_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back_btn.text = "◀ Назад к навыкам [B / ESC]"
-	back_btn.add_theme_font_size_override("font_size", 9)
+	back_btn.add_theme_font_size_override("font_size", 10)
 	_style_combat_button(back_btn, &"back")
 	back_btn.focus_entered.connect(func() -> void:
 		_clear_highlighted_target()
@@ -3385,7 +3385,7 @@ func _on_skill_chosen(sk: SkillData) -> void:
 	var t_hint: Label = Label.new()
 	var is_touch_t: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 	t_hint.text = "[D-Pad/Стик] Выбор | [A] Удар | [B] Назад" + (" | [Тач]" if is_touch_t else "")
-	t_hint.add_theme_font_size_override("font_size", 7)
+	t_hint.add_theme_font_size_override("font_size", 10)
 	t_hint.add_theme_color_override("font_color", Color(0.45, 0.72, 0.88, 0.8))
 	_target_box.add_child(t_hint)
 
@@ -4180,9 +4180,9 @@ func _handle_victory() -> void:
 				_end_art_rect.texture = ResourceLoader.load("res://assets/photos/5-4-trubadur-win.jpg") as Texture2D
 				_end_art_rect.visible = true
 			_end_title.text = "СИГНАЛ SOS БРЕМЕН-4 ПЕРЕДАН В ОТКРЫТЫЙ КОСМОС!"
-			_end_title.add_theme_font_size_override("font_size", 13)
+			_end_title.add_theme_font_size_override("font_size", 10)
 			_end_title.add_theme_color_override("font_color", Color(0.3, 1.0, 0.55))
-			_end_desc.add_theme_font_size_override("font_size", 9)
+			_end_desc.add_theme_font_size_override("font_size", 10)
 			_end_desc.text = (
 				"Надзиратель «Спящий спутник» повержен! Аварийный маяк «Бремен-4» вещает в глубокий космос!\n\n"
 				+ "=== СТАТИСТИКА ЗАБЕГА ===\n"

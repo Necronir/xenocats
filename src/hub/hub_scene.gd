@@ -94,7 +94,7 @@ func _build_ui() -> void:
 	title_lbl.clip_text = true
 	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_lbl.text = "ЛАГЕРЬ БРОДЯГ (ХАБ) — Аварийная частота: Бремен-4"
-	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_font_size_override("font_size", 10)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	top_hbox.add_child(title_lbl)
 
@@ -105,7 +105,7 @@ func _build_ui() -> void:
 
 	_settings_btn = Button.new()
 	_settings_btn.text = "⚙ НАСТРОЙКИ"
-	_settings_btn.add_theme_font_size_override("font_size", 9)
+	_settings_btn.add_theme_font_size_override("font_size", 10)
 	_style_hub_button(_settings_btn, Color(0.95, 0.9, 0.5))
 	_settings_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -189,7 +189,7 @@ func _build_ui() -> void:
 
 	_ng_cycle_btn = Button.new()
 	_ng_cycle_btn.custom_minimum_size = Vector2(165, 34)
-	_ng_cycle_btn.add_theme_font_size_override("font_size", 9)
+	_ng_cycle_btn.add_theme_font_size_override("font_size", 10)
 	_ng_cycle_btn.visible = false
 	_style_hub_button(_ng_cycle_btn, Color(1.0, 0.85, 0.35))
 	_ng_cycle_btn.pressed.connect(func() -> void:
@@ -307,7 +307,7 @@ func _refresh_hub() -> void:
 		ch.queue_free()
 	var h1: Label = Label.new()
 	h1.text = "МОДУЛИ ШАТТЛА (Титановый лом):"
-	h1.add_theme_font_size_override("font_size", 9)
+	h1.add_theme_font_size_override("font_size", 10)
 	h1.add_theme_color_override("font_color", Color(0.95, 0.85, 0.35))
 	_shuttle_box.add_child(h1)
 
@@ -317,11 +317,11 @@ func _refresh_hub() -> void:
 		var cost: int = SaveManager.get_shuttle_upgrade_cost(mkey)
 		var m_lbl: Label = Label.new()
 		m_lbl.text = String(mod["title"]) + " [Ур." + str(lvl) + "/3]\n" + String(mod["desc"])
-		m_lbl.add_theme_font_size_override("font_size", 8)
+		m_lbl.add_theme_font_size_override("font_size", 10)
 		_shuttle_box.add_child(m_lbl)
 
 		var m_btn: Button = Button.new()
-		m_btn.add_theme_font_size_override("font_size", 8)
+		m_btn.add_theme_font_size_override("font_size", 10)
 		if lvl >= 3:
 			m_btn.text = "МАКС. УРОВЕНЬ"
 			m_btn.disabled = true
@@ -344,7 +344,7 @@ func _refresh_hub() -> void:
 		ch2.queue_free()
 	var h2: Label = Label.new()
 	h2.text = "НЕЙРО-ПЕРКИ КОТОВ (AI Cores):"
-	h2.add_theme_font_size_override("font_size", 9)
+	h2.add_theme_font_size_override("font_size", 10)
 	h2.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_perks_box.add_child(h2)
 
@@ -353,7 +353,7 @@ func _refresh_hub() -> void:
 		var pcost: int = int(pk["cost"])
 		var unlocked: bool = SaveManager.has_perk(pid)
 		var p_btn: Button = Button.new()
-		p_btn.add_theme_font_size_override("font_size", 8)
+		p_btn.add_theme_font_size_override("font_size", 10)
 		if unlocked:
 			p_btn.text = "★ " + String(pk["title"]) + " [ОТКРЫТО]"
 			p_btn.disabled = true
@@ -376,7 +376,7 @@ func _refresh_hub() -> void:
 		ch3.queue_free()
 	var h3: Label = Label.new()
 	h3.text = "АВАРИЙНЫЕ КАССЕТЫ (Ауры):"
-	h3.add_theme_font_size_override("font_size", 9)
+	h3.add_theme_font_size_override("font_size", 10)
 	h3.add_theme_color_override("font_color", Color(0.9, 0.6, 1.0))
 	_tapes_box.add_child(h3)
 
@@ -385,7 +385,7 @@ func _refresh_hub() -> void:
 		var is_eq: bool = (SaveManager.equipped_tape_id == tape.tape_id)
 		var t_lbl: Label = Label.new()
 		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t_lbl.add_theme_font_size_override("font_size", 8)
+		t_lbl.add_theme_font_size_override("font_size", 10)
 		if is_unlocked:
 			t_lbl.text = tape.tape_name + "\n" + tape.description
 		else:
@@ -393,7 +393,7 @@ func _refresh_hub() -> void:
 		_tapes_box.add_child(t_lbl)
 
 		var t_btn: Button = Button.new()
-		t_btn.add_theme_font_size_override("font_size", 8)
+		t_btn.add_theme_font_size_override("font_size", 10)
 		if not is_unlocked:
 			t_btn.text = "Заблокировано"
 			t_btn.disabled = true

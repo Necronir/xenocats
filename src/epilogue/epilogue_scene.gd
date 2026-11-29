@@ -230,7 +230,7 @@ func _build_act1_ui() -> void:
 
 	_skip_cabin_btn = Button.new()
 	_skip_cabin_btn.text = "ПРОПУСТИТЬ К КОНЦЕРТУ >>"
-	_skip_cabin_btn.add_theme_font_size_override("font_size", 8)
+	_skip_cabin_btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(_skip_cabin_btn, &"default")
 	_skip_cabin_btn.pressed.connect(start_act_2_concert)
 	top_hbox.add_child(_skip_cabin_btn)
@@ -272,7 +272,7 @@ func _build_act1_ui() -> void:
 	_dialogue_text = RichTextLabel.new()
 	_dialogue_text.custom_minimum_size = Vector2(470, 66)
 	_dialogue_text.bbcode_enabled = true
-	_dialogue_text.add_theme_font_size_override("normal_font_size", 9)
+	_dialogue_text.add_theme_font_size_override("normal_font_size", 10)
 	text_vbox.add_child(_dialogue_text)
 
 	# Кнопки навигации
@@ -500,7 +500,7 @@ func _build_act2_ui() -> void:
 	_skip_to_hub_btn.text = "В ЛАГЕРЬ БРОДЯГ (ХАБ) [SPACE / ESC] >>"
 	_skip_to_hub_btn.position = Vector2(390, 324)
 	_skip_to_hub_btn.size = Vector2(242, 28)
-	_skip_to_hub_btn.add_theme_font_size_override("font_size", 9)
+	_skip_to_hub_btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(_skip_to_hub_btn, &"fusion", Color(1.0, 0.88, 0.35))
 	_skip_to_hub_btn.pressed.connect(_on_return_to_hub)
 	_act2_root.add_child(_skip_to_hub_btn)
@@ -620,7 +620,7 @@ func _build_character_rigs() -> void:
 		lbl.size = Vector2(80, 16)
 		lbl.text = String(cfg["name"]) + "\n[" + String(cfg["instrument"]) + "]"
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_size_override("font_size", 7)
+		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.add_theme_color_override("font_color", cfg["color"])
 		root.add_child(lbl)
 
@@ -701,10 +701,10 @@ func _build_credits_content() -> void:
 			lbl.add_theme_font_size_override("font_size", 10)
 			lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
 		elif item_text.begins_with("==="):
-			lbl.add_theme_font_size_override("font_size", 9)
+			lbl.add_theme_font_size_override("font_size", 10)
 			lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 		else:
-			lbl.add_theme_font_size_override("font_size", 8)
+			lbl.add_theme_font_size_override("font_size", 10)
 			lbl.add_theme_color_override("font_color", Color(0.85, 0.9, 0.95))
 		_credits_vbox.add_child(lbl)
 

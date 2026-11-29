@@ -135,7 +135,7 @@ func _ready() -> void:
 	_status_label.position = Vector2(0, 2)
 	_status_label.size = Vector2(size.x, 18)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 9)
+	_status_label.add_theme_font_size_override("font_size", 10)
 	_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	add_child(_status_label)
 
@@ -143,7 +143,7 @@ func _ready() -> void:
 	_legend_label.position = Vector2(0, _box_origin.y + BOX_H + 3.0)
 	_legend_label.size = Vector2(size.x, 18)
 	_legend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_legend_label.add_theme_font_size_override("font_size", 8)
+	_legend_label.add_theme_font_size_override("font_size", 10)
 	_legend_label.text = "[WASD/Стик/Тач] Верх:РУКИ | Центр:КОРПУС | Низ:НОГИ"
 	_legend_label.add_theme_color_override("font_color", Color(0.78, 0.88, 0.98))
 	add_child(_legend_label)

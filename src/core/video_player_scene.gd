@@ -65,7 +65,7 @@ func _build_ui() -> void:
 	_title_label.text = "▶ СЮЖЕТНАЯ КАТ-СЦЕНА"
 	_title_label.clip_text = true
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_title_label.add_theme_font_size_override("font_size", 9)
+	_title_label.add_theme_font_size_override("font_size", 10)
 	_title_label.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
 	top_panel.add_child(_title_label)
 
@@ -74,7 +74,7 @@ func _build_ui() -> void:
 	_skip_btn.text = "ПРОДОЛЖИТЬ [SPACE / ENTER] >>"
 	_skip_btn.position = Vector2(400, 326)
 	_skip_btn.size = Vector2(232, 26)
-	_skip_btn.add_theme_font_size_override("font_size", 9)
+	_skip_btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(_skip_btn, &"fusion", Color(1.0, 0.85, 0.35))
 	_skip_btn.pressed.connect(_on_skip_pressed)
 	add_child(_skip_btn)

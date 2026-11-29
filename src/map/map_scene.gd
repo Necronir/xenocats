@@ -183,7 +183,7 @@ func _build_ui() -> void:
 
 	_fast_boss_btn = Button.new()
 	_fast_boss_btn.text = "⚡ К БОССУ"
-	_fast_boss_btn.add_theme_font_size_override("font_size", 9)
+	_fast_boss_btn.add_theme_font_size_override("font_size", 10)
 	_fast_boss_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	_fast_boss_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -194,7 +194,7 @@ func _build_ui() -> void:
 
 	var garage_btn: Button = Button.new()
 	garage_btn.text = "ГАРАЖ / ОТРЯД"
-	garage_btn.add_theme_font_size_override("font_size", 9)
+	garage_btn.add_theme_font_size_override("font_size", 10)
 	garage_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		EventBus.request_scene_change.emit(&"GARAGE", {"from_map_button": true})
@@ -204,7 +204,7 @@ func _build_ui() -> void:
 
 	var hub_btn: Button = Button.new()
 	hub_btn.text = "В ХАБ"
-	hub_btn.add_theme_font_size_override("font_size", 9)
+	hub_btn.add_theme_font_size_override("font_size", 10)
 	hub_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		SaveManager.save_run()
@@ -216,7 +216,7 @@ func _build_ui() -> void:
 	var pause_btn: Button = Button.new()
 	pause_btn.text = "|| МЕНЮ"
 	pause_btn.custom_minimum_size = Vector2(56, 20)
-	pause_btn.add_theme_font_size_override("font_size", 9)
+	pause_btn.add_theme_font_size_override("font_size", 10)
 	pause_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		EventBus.pause_requested.emit()
@@ -265,7 +265,7 @@ func _build_ui() -> void:
 
 	var leg_hbox: HBoxContainer = HBoxContainer.new()
 	leg_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	leg_hbox.add_theme_constant_override("separation", 8)
+	leg_hbox.add_theme_constant_override("separation", 5)
 	leg_vbox.add_child(leg_hbox)
 
 	var legend_items: Array[Array] = [
@@ -293,14 +293,16 @@ func _build_ui() -> void:
 
 		var item_lbl: Label = Label.new()
 		item_lbl.text = item_text
-		item_lbl.add_theme_font_size_override("font_size", 8)
+		item_lbl.add_theme_font_size_override("font_size", 10)
 		item_lbl.add_theme_color_override("font_color", item_col)
 		item_box.add_child(item_lbl)
 
 	var hint_lbl: Label = Label.new()
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint_lbl.add_theme_font_size_override("font_size", 8)
+	hint_lbl.clip_text = true
+	hint_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint_lbl.add_theme_font_size_override("font_size", 10)
 	hint_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4, 0.95))
 	hint_lbl.text = "ГЕЙМПАД: [D-Pad] Выбор пути  •  [A] В путь  •  [Прав. Стик / LB / RB] Прокрутка карты  •  [Y] Центр пути"
 	leg_vbox.add_child(hint_lbl)
@@ -360,7 +362,7 @@ func _populate_map_nodes() -> void:
 		var btn_size: Vector2 = Vector2(78, 38) if ntype == "BOSS" else Vector2(72, 34)
 		btn.position = pos - btn_size * 0.5
 		btn.size = btn_size
-		btn.add_theme_font_size_override("font_size", 8)
+		btn.add_theme_font_size_override("font_size", 10)
 		btn.icon = get_node_icon_texture(ntype)
 		btn.expand_icon = false
 		btn.add_theme_constant_override("icon_max_width", 20 if ntype == "BOSS" else 18)

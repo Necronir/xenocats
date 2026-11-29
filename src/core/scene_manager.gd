@@ -121,7 +121,7 @@ func _build_transition_overlay() -> void:
 	_freq_label.size = Vector2(280.0, 20.0)
 	_freq_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_freq_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_freq_label.add_theme_font_size_override("font_size", 8)
+	_freq_label.add_theme_font_size_override("font_size", 10)
 	_freq_label.add_theme_color_override("font_color", Color(0.45, 0.96, 1.0, 0.95))
 	_freq_label.text = "FREQ >> BREMEN-4 // TUNING..."
 	_freq_label.modulate = Color(1.0, 1.0, 1.0, 0.0)

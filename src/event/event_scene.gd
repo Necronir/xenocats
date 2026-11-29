@@ -171,7 +171,7 @@ func _build_ui() -> void:
 	_dialogue_text.bbcode_enabled = true
 	_dialogue_text.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dialogue_text.gui_input.connect(_on_dialogue_area_gui_input)
-	_dialogue_text.add_theme_font_size_override("normal_font_size", 9)
+	_dialogue_text.add_theme_font_size_override("normal_font_size", 10)
 	text_vbox.add_child(_dialogue_text)
 
 	# Кнопка пролистывания реплик / Список выборов
@@ -182,7 +182,7 @@ func _build_ui() -> void:
 	_outcome_label = Label.new()
 	_outcome_label.visible = false
 	_outcome_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_outcome_label.add_theme_font_size_override("font_size", 9)
+	_outcome_label.add_theme_font_size_override("font_size", 10)
 	_outcome_label.add_theme_color_override("font_color", Color(0.45, 1.0, 0.6))
 	root_vbox.add_child(_outcome_label)
 
@@ -546,7 +546,7 @@ func _render_dialogue_state() -> void:
 	for ch: Dictionary in _choices:
 		var c_btn: Button = Button.new()
 		c_btn.text = "▶ " + String(ch["label"])
-		c_btn.add_theme_font_size_override("font_size", 9)
+		c_btn.add_theme_font_size_override("font_size", 10)
 		_style_event_button(c_btn)
 		var ch_ref: Dictionary = ch
 		c_btn.pressed.connect(func() -> void:
@@ -562,7 +562,7 @@ func _render_dialogue_state() -> void:
 	var hint_lbl: Label = Label.new()
 	var is_touch: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 	hint_lbl.text = "[D-Pad/Стик] Выбор решения  |  [A / ПРОБЕЛ] Подтвердить" + ("  |  [Тач]" if is_touch else "")
-	hint_lbl.add_theme_font_size_override("font_size", 7)
+	hint_lbl.add_theme_font_size_override("font_size", 10)
 	hint_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0, 0.8))
 	_choices_box.add_child(hint_lbl)
 

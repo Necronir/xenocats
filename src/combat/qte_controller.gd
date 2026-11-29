@@ -60,7 +60,7 @@ func _ready() -> void:
 	_title_label = Label.new()
 	_title_label.text = "ТАЙМИНГ АТАКИ (QTE)"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 11)
+	_title_label.add_theme_font_size_override("font_size", 10)
 	_title_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.4))
 	vbox.add_child(_title_label)
 
@@ -87,7 +87,7 @@ func _ready() -> void:
 
 	_hint_label = Label.new()
 	_hint_label.text = "Нажмите [ПРОБЕЛ / A / ТАЧ] для удара!"
-	_hint_label.add_theme_font_size_override("font_size", 9)
+	_hint_label.add_theme_font_size_override("font_size", 10)
 	bottom_row.add_child(_hint_label)
 
 	_strike_btn = Button.new()

@@ -20,7 +20,7 @@ var _value_label: Label = null
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(104, 18)
+	custom_minimum_size = Vector2(108, 18)
 	band_levels.resize(band_count)
 	peak_levels.resize(band_count)
 	for i: int in range(band_count):
@@ -31,8 +31,8 @@ func _init() -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_INHERIT
-	if custom_minimum_size.x < 96.0 or custom_minimum_size.y < 16.0:
-		custom_minimum_size = Vector2(104, 18)
+	if custom_minimum_size.x < 104.0 or custom_minimum_size.y < 16.0:
+		custom_minimum_size = Vector2(108, 18)
 
 	_value_label = Label.new()
 	_value_label.name = "HarmonyValueLabel"
@@ -43,11 +43,11 @@ func _ready() -> void:
 	_value_label.anchor_right = 1.0
 	_value_label.anchor_top = 0.0
 	_value_label.anchor_bottom = 1.0
-	_value_label.offset_left = -30.0
+	_value_label.offset_left = -34.0
 	_value_label.offset_right = -2.0
 	_value_label.offset_top = 0.0
 	_value_label.offset_bottom = 0.0
-	_value_label.add_theme_font_size_override("font_size", 8)
+	_value_label.add_theme_font_size_override("font_size", 10)
 	_value_label.add_theme_color_override("font_color", Color(0.55, 0.96, 1.0, 1.0))
 	_value_label.text = str(int(round(value))) + "%"
 	add_child(_value_label)
@@ -95,7 +95,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var w: int = maxi(48, int(round(size.x)))
 	var h: int = maxi(14, int(round(size.y)))
-	var meter_w: int = maxi(28, w - 32)
+	var meter_w: int = maxi(28, w - 36)
 	var ratio: float = clampf(value / maxf(1.0, max_value), 0.0, 1.0)
 
 	# Dark VFD housing

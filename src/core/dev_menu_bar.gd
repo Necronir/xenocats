@@ -22,7 +22,7 @@ func _ready() -> void:
 
 	_title_label = Label.new()
 	_title_label.text = "DEV МЕНЮ:"
-	_title_label.add_theme_font_size_override("font_size", 9)
+	_title_label.add_theme_font_size_override("font_size", 10)
 	_title_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.28))
 	hbox.add_child(_title_label)
 
@@ -96,7 +96,7 @@ func refresh_labels() -> void:
 func _make_dev_button(text_str: String, font_col: Color, on_press: Callable) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text_str
-	btn.add_theme_font_size_override("font_size", 8)
+	btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(btn, &"default", font_col)
 	btn.pressed.connect(on_press)
 	return btn

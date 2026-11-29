@@ -78,7 +78,7 @@ func _build_ui() -> void:
 	var title_lbl: Label = Label.new()
 	title_lbl.text = "|| ПАУЗА // ЧАСТОТА БРЕМЕН-4"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_font_size_override("font_size", 10)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	vbox.add_child(title_lbl)
 
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	var tut_title: Label = Label.new()
 	tut_title.text = "★ СПРАВОЧНИК МЕХАНИК БРЕМЕН-4"
 	tut_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tut_title.add_theme_font_size_override("font_size", 11)
+	tut_title.add_theme_font_size_override("font_size", 10)
 	tut_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	tut_vbox.add_child(tut_title)
 
@@ -158,7 +158,7 @@ func _make_menu_button(
 	var btn: Button = Button.new()
 	btn.text = text_str
 	btn.custom_minimum_size = Vector2(240, 24)
-	btn.add_theme_font_size_override("font_size", 9)
+	btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(btn, variant, font_col)
 	btn.pressed.connect(on_press)
 	return btn

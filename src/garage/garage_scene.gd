@@ -186,7 +186,7 @@ func _build_ui() -> void:
 	_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_banner_label.clip_text = true
 	_banner_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_banner_label.add_theme_font_size_override("font_size", 11)
+	_banner_label.add_theme_font_size_override("font_size", 10)
 	_banner_label.text = "ГАРАЖ-МАСТЕРСКАЯ"
 	_banner_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	top_hbox.add_child(_banner_label)
@@ -198,7 +198,7 @@ func _build_ui() -> void:
 
 	_repair_all_btn = Button.new()
 	_repair_all_btn.text = "Починить всех (35 Лома)"
-	_repair_all_btn.add_theme_font_size_override("font_size", 9)
+	_repair_all_btn.add_theme_font_size_override("font_size", 10)
 	_style_garage_button(_repair_all_btn, &"default")
 	_repair_all_btn.pressed.connect(_on_repair_all_pressed)
 	top_hbox.add_child(_repair_all_btn)
@@ -215,7 +215,7 @@ func _build_ui() -> void:
 	var pause_btn: Button = Button.new()
 	pause_btn.text = "|| МЕНЮ"
 	pause_btn.custom_minimum_size = Vector2(56, 20)
-	pause_btn.add_theme_font_size_override("font_size", 9)
+	pause_btn.add_theme_font_size_override("font_size", 10)
 	_style_garage_button(pause_btn, &"default")
 	pause_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -241,7 +241,7 @@ func _build_ui() -> void:
 		var tab_btn: Button = Button.new()
 		tab_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab_btn.text = cat.display_name + " (" + cat.role_title + ")"
-		tab_btn.add_theme_font_size_override("font_size", 9)
+		tab_btn.add_theme_font_size_override("font_size", 10)
 		tab_btn.pressed.connect(func() -> void:
 			AudioManager.play_sfx("ui_click")
 			_selected_cat_idx = i
@@ -354,9 +354,11 @@ func _build_ui() -> void:
 	var hint_lbl: Label = Label.new()
 	hint_lbl.position = Vector2(8, 342)
 	hint_lbl.size = Vector2(624, 16)
+	hint_lbl.clip_text = true
+	hint_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var is_touch_g: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 	hint_lbl.text = "[LB/RB] Выбор героя  |  [D-Pad] Навигация  |  [A] Установить/Починить  |  [R-Стик] Прокрутка  |  [B] Назад" + ("  |  [Тач]" if is_touch_g else "")
-	hint_lbl.add_theme_font_size_override("font_size", 8)
+	hint_lbl.add_theme_font_size_override("font_size", 10)
 	hint_lbl.add_theme_color_override("font_color", Color(0.45, 0.75, 0.9, 0.85))
 	add_child(hint_lbl)
 
@@ -429,7 +431,7 @@ func _refresh_view() -> void:
 
 	var title: Label = Label.new()
 	title.text = cat.display_name + " [" + cat.instrument_name + "] | Инициатива: " + str(cat.get_initiative_score())
-	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_font_size_override("font_size", 10)
 	title.add_theme_color_override("font_color", Color(0.95, 0.88, 0.35))
 	_cat_details_box.add_child(title)
 
@@ -450,7 +452,7 @@ func _refresh_view() -> void:
 
 	var w_lbl: Label = Label.new()
 	w_lbl.name = "WeightSummaryLabel"
-	w_lbl.add_theme_font_size_override("font_size", 9)
+	w_lbl.add_theme_font_size_override("font_size", 10)
 	if is_ow:
 		w_lbl.text = "Вес: " + str(total_w) + " / " + str(cap_w) + " т [ПЕРЕГРУЗ +" + str(ow_val) + " т!]"
 		w_lbl.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
@@ -492,7 +494,7 @@ func _refresh_view() -> void:
 		var penalty_pct: int = int(round((1.0 - cat.get_overweight_penalty_multiplier()) * 100.0))
 		var warn_lbl: Label = Label.new()
 		warn_lbl.name = "OverweightWarningLabel"
-		warn_lbl.add_theme_font_size_override("font_size", 8)
+		warn_lbl.add_theme_font_size_override("font_size", 10)
 		warn_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3))
 		warn_lbl.text = "⚠ Внимание: Штраф -" + str(penalty_pct) + "% к скорости и инициативе в бою!"
 		weight_box.add_child(warn_lbl)
@@ -510,7 +512,7 @@ func _refresh_view() -> void:
 		)
 
 		var s_lbl: Label = Label.new()
-		s_lbl.add_theme_font_size_override("font_size", 9)
+		s_lbl.add_theme_font_size_override("font_size", 10)
 		s_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		s_lbl.mouse_entered.connect(func() -> void:
 			set_highlighted_slot(int(slot), slot_col)
@@ -543,7 +545,7 @@ func _refresh_view() -> void:
 				if sk != null:
 					sk_names.append(sk.skill_name)
 		var sk_lbl: Label = Label.new()
-		sk_lbl.add_theme_font_size_override("font_size", 8)
+		sk_lbl.add_theme_font_size_override("font_size", 10)
 		sk_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		sk_lbl.mouse_entered.connect(func() -> void:
 			set_highlighted_slot(int(slot), slot_col)
@@ -559,7 +561,7 @@ func _refresh_view() -> void:
 			else (slot_ru + " в идеальном состоянии")
 		)
 		rep_btn.disabled = missing_hp <= 0 or SaveManager.run_scrap < 12
-		rep_btn.add_theme_font_size_override("font_size", 8)
+		rep_btn.add_theme_font_size_override("font_size", 10)
 		_style_garage_button(rep_btn, &"default")
 		var rep_slot_int: int = int(slot)
 		rep_btn.pressed.connect(func() -> void:
@@ -598,7 +600,7 @@ func _refresh_view() -> void:
 		var empty_l: Label = Label.new()
 		empty_l.text = "Нет свободных модулей.\nВыбивайте редкие детали в боях с Элитками и Боссами!"
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_l.add_theme_font_size_override("font_size", 9)
+		empty_l.add_theme_font_size_override("font_size", 10)
 		_inventory_box.add_child(empty_l)
 		set_highlighted_slot(_highlighted_slot, _get_slot_outline_color(_highlighted_slot))
 		return
@@ -622,7 +624,7 @@ func _refresh_view() -> void:
 		_inventory_box.add_child(item_box)
 
 		var ilbl: Label = Label.new()
-		ilbl.add_theme_font_size_override("font_size", 8)
+		ilbl.add_theme_font_size_override("font_size", 10)
 		var hp_str: String = "HP: " + str(display_hp) + "/" + str(pdata.max_hp)
 		ilbl.text = (
 			"[" + PartData.slot_to_russian(pdata.slot) + "] " + pdata.part_name
@@ -653,7 +655,7 @@ func _refresh_view() -> void:
 			eq_btn.add_theme_color_override("font_color", Color(1.0, 0.75, 0.25))
 		else:
 			eq_btn.text = "Установить на " + cat.display_name + " (" + str(proj_w) + "/" + str(proj_cap) + " т)"
-		eq_btn.add_theme_font_size_override("font_size", 8)
+		eq_btn.add_theme_font_size_override("font_size", 10)
 		_style_garage_button(eq_btn, &"equip")
 		var eq_slot_int: int = int(pdata.slot)
 		var eq_col: Color = Color(1.0, 0.42, 0.28, 1.0) if will_overweight else _get_slot_outline_color(eq_slot_int)

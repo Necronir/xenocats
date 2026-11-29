@@ -136,16 +136,19 @@ func _build_theme() -> Theme:
 
 	# --- Label & RichTextLabel ---
 	theme.set_color("font_color", "Label", Color(0.92, 0.95, 1.0, 1.0))
-	theme.set_color("font_shadow_color", "Label", Color(0.02, 0.03, 0.06, 0.85))
-	theme.set_constant("shadow_offset_x", "Label", 1)
-	theme.set_constant("shadow_offset_y", "Label", 1)
+	theme.set_font_size("font_size", "Label", 10)
 	theme.set_color("default_color", "RichTextLabel", Color(0.92, 0.95, 1.0, 1.0))
+	theme.set_font_size("normal_font_size", "RichTextLabel", 10)
+	theme.set_font_size("font_size", "Button", 10)
+	theme.set_font_size("font_size", "FusionButton", 10)
+	theme.set_font_size("font_size", "DangerButton", 10)
+	theme.set_font_size("font_size", "CheckButton", 10)
 
 	# --- ProgressBar ---
 	theme.set_stylebox("background", "ProgressBar", _make_9slice("ui_progress_bg.png", 3.0, 3.0, 3.0, 3.0, 2.0, 1.0, 2.0, 1.0))
 	theme.set_stylebox("fill", "ProgressBar", _make_9slice("ui_progress_fill.png", 2.0, 2.0, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0))
 	theme.set_color("font_color", "ProgressBar", Color(0.95, 0.98, 1.0, 1.0))
-	theme.set_font_size("font_size", "ProgressBar", 8)
+	theme.set_font_size("font_size", "ProgressBar", 10)
 
 	# --- HSlider ---
 	theme.set_stylebox("slider", "HSlider", _make_9slice("ui_slider_bg.png", 2.0, 2.0, 2.0, 2.0, 0.0, 2.0, 0.0, 2.0))

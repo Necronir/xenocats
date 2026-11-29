@@ -73,7 +73,7 @@ func _build_ui() -> void:
 
 	_header_label = Label.new()
 	_header_label.text = "⚡ БОЕВОЕ СЛИЯНИЕ // ДИАЛОГ В РАЗГАРЕ БИТВЫ"
-	_header_label.add_theme_font_size_override("font_size", 9)
+	_header_label.add_theme_font_size_override("font_size", 10)
 	_header_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	root_vbox.add_child(_header_label)
 
@@ -101,7 +101,7 @@ func _build_ui() -> void:
 	_dialogue_text = RichTextLabel.new()
 	_dialogue_text.custom_minimum_size = Vector2(480, 52)
 	_dialogue_text.bbcode_enabled = true
-	_dialogue_text.add_theme_font_size_override("normal_font_size", 9)
+	_dialogue_text.add_theme_font_size_override("normal_font_size", 10)
 	text_vbox.add_child(_dialogue_text)
 
 	_choices_box = VBoxContainer.new()
@@ -111,7 +111,7 @@ func _build_ui() -> void:
 	_continue_btn = Button.new()
 	_continue_btn.text = "ПРОДОЛЖИТЬ БОЙ ->"
 	_continue_btn.visible = false
-	_continue_btn.add_theme_font_size_override("font_size", 9)
+	_continue_btn.add_theme_font_size_override("font_size", 10)
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	root_vbox.add_child(_continue_btn)
 
@@ -217,7 +217,7 @@ func _render_dialogue_state() -> void:
 		if _line_cursor < _lines.size() - 1:
 			var next_btn: Button = Button.new()
 			next_btn.text = "Далее (" + str(_line_cursor + 1) + "/" + str(_lines.size()) + ") ->"
-			next_btn.add_theme_font_size_override("font_size", 9)
+			next_btn.add_theme_font_size_override("font_size", 10)
 			_style_dialogue_button(next_btn)
 			next_btn.pressed.connect(func() -> void:
 				AudioManager.play_sfx("ui_click")
@@ -237,7 +237,7 @@ func _render_dialogue_state() -> void:
 			var btn: Button = Button.new()
 			btn.name = "ChoiceButton_" + str(idx)
 			btn.text = "▶ " + String(ch["label"])
-			btn.add_theme_font_size_override("font_size", 9)
+			btn.add_theme_font_size_override("font_size", 10)
 			_style_dialogue_button(btn)
 			var choice_idx: int = idx
 			btn.pressed.connect(func() -> void:
@@ -249,7 +249,7 @@ func _render_dialogue_state() -> void:
 		var hint_lbl: Label = Label.new()
 		var is_touch: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
 		hint_lbl.text = "[D-Pad/Стик] Выбор ответа  |  [A / ПРОБЕЛ] Ответить" + ("  |  [Тач]" if is_touch else "")
-		hint_lbl.add_theme_font_size_override("font_size", 8)
+		hint_lbl.add_theme_font_size_override("font_size", 10)
 		hint_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.4, 0.8))
 		_choices_box.add_child(hint_lbl)
 

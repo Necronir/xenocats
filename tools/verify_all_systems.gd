@@ -4080,6 +4080,8 @@ func _ready() -> void:
 	var df_var: FontVariation = u_theme.default_font as FontVariation
 	assert(df_var.base_font != null and df_var.base_font.resource_path == UiTheme.PIXEL_FONT_PATH, "Theme base_font must be Ark Pixel 10px TTF")
 	assert(df_var.fallbacks.size() >= 1 and df_var.fallbacks[0].resource_path.ends_with("Xolonium-Regular.ttf"), "Theme fallback font must be Xolonium-Regular.ttf")
+	assert(u_theme.default_font_size == 10 and u_theme.get_font_size(&"font_size", &"ProgressBar") == 10, "Theme font sizes must lock to native 10px grid")
+	assert(not u_theme.has_constant(&"shadow_offset_x", &"Label") or u_theme.get_constant(&"shadow_offset_x", &"Label") == 0, "Label must not apply 1px shadow over 10px pixel glyphs")
 
 	for p_type: StringName in [&"PanelContainer", &"PanelAccent", &"PanelViolet", &"PanelInset", &"PanelCompact", &"PanelCard", &"PanelCardActive"]:
 		var psb: StyleBox = u_theme.get_stylebox(&"panel", p_type)
