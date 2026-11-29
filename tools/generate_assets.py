@@ -772,6 +772,7 @@ def generate_portraits() -> None:
         "press": (RAMP_STEEL, (255, 70, 50, 255), (36, 26, 24)),
         "satellite": (RAMP_CHROME, (95, 245, 255, 255), (18, 28, 52)),
         "outlaw": (RAMP_BLONDE, (255, 65, 65, 255), (26, 26, 38)),
+        "trubadur": (RAMP_BLONDE, (255, 55, 55, 255), (24, 22, 42)),
     }
     moods = ["normal", "battle", "damaged", "glitch", "panic", "shocked", "happy"]
 
@@ -912,14 +913,32 @@ def generate_portraits() -> None:
                 put_px(bust, 35, 21, (255, 65, 50, 255))
                 _draw_portrait_mood_fx(bust, mood, [(24, 31), (39, 31)], eye_col, 41, 32)
 
-            else:  # outlaw (cyber-punk rock rival from Gemini_Generated_Image)
+            else:  # outlaw / trubadur (cyber-punk rock rival from 5-1-trubadur-full.jpg)
                 shaded_rect(bust, 11, 47, 52, 61, RAMP_DARK_IRON, bevel=True, rivets=True)
                 db.polygon([(12, 47), (10, 40), (16, 47)], fill=RAMP_CHROME[2])
                 db.polygon([(51, 47), (53, 40), (47, 47)], fill=RAMP_CHROME[2])
+                if name == "trubadur":
+                    # Spiked dark shoulder armor + 4 spectral generator diodes on collar
+                    db.polygon([(17, 47), (15, 41), (20, 47)], fill=RAMP_CHROME[3])
+                    db.polygon([(46, 47), (48, 41), (43, 47)], fill=RAMP_CHROME[3])
+                    shaded_rect(bust, 24, 49, 39, 59, RAMP_STEEL, bevel=True)
+                    diode_cols = [
+                        (65, 195, 255, 255),
+                        (255, 70, 70, 255),
+                        (255, 220, 65, 255),
+                        (195, 95, 255, 255),
+                    ]
+                    for di, dcol in enumerate(diode_cols):
+                        dx = 26 + di * 3
+                        put_px(bust, dx, 53, dcol)
+                        put_px(bust, dx + 1, 53, dcol)
                 # Wild golden punk hair framing face
                 shaded_ellipse(bust, 32, 23, 17.5, 13.5, RAMP_BLONDE, dither=True)
                 db.polygon([(14, 24), (10, 11), (22, 16)], fill=RAMP_BLONDE[2])
                 db.polygon([(49, 24), (54, 10), (42, 16)], fill=RAMP_BLONDE[2])
+                if name == "trubadur":
+                    db.polygon([(26, 13), (30, 4), (35, 12)], fill=RAMP_BLONDE[3])
+                    db.polygon([(35, 13), (42, 5), (44, 15)], fill=RAMP_BLONDE[2])
                 # Neural cables in hair
                 db.line([(16, 17), (13, 28)], fill=RAMP_CRIMSON[2], width=1)
                 db.line([(47, 17), (50, 28)], fill=(80, 235, 255, 255), width=1)
@@ -931,6 +950,8 @@ def generate_portraits() -> None:
                             t = 0.7 - 0.35 * ((x - 32) / 12.0) - 0.25 * ((y - 21) / 22.0)
                             put_px(bust, x, y, ramp_tone(RAMP_CHROME, t, x, y, dither=True))
                 _draw_portrait_mood_fx(bust, mood, [(25, 30), (39, 30)], eye_col, 39, 32)
+                if name == "trubadur" and mood in ("normal", "battle", "glitch"):
+                    draw_emissive_eye(bust, 37, 28, 42, 32, (255, 45, 50, 255))
 
             outlined_bust = add_outline(bust)
             img = Image.alpha_composite(img, outlined_bust)
@@ -1054,6 +1075,7 @@ def generate_enemies() -> None:
         ("boss_press", 76, 64, 80, 64, 76, 38, RAMP_CRIMSON, (255, 185, 45, 255)),
         ("boss_atamansha", 76, 64, 80, 64, 76, 38, RAMP_CRIMSON, (255, 215, 65, 255)),
         ("boss_satellite", 80, 64, 84, 64, 80, 38, RAMP_CHROME, (105, 250, 255, 255)),
+        ("boss_trubadur", 80, 64, 84, 64, 80, 38, RAMP_DARK_IRON, (255, 50, 55, 255)),
     ]
 
     for name, bw, bh, aw, ah, lw, lh, ramp, glow in modular_specs:
@@ -1173,6 +1195,87 @@ def generate_enemies() -> None:
             shaded_rect(l, 44, 22, 51, 31, RAMP_CHROME, bevel=True)
             shaded_rect(l, 21, 30, 33, 36, RAMP_LEATHER, bevel=True)
             shaded_rect(l, 42, 30, 54, 36, RAMP_LEATHER, bevel=True)
+
+        elif name == "boss_trubadur":
+            # Cyber-Trubadur (Rocker Final Boss from 1-4b / 5-1-trubadur-full.jpg)
+            # Backpack exhaust pipe + antenna on right
+            shaded_rect(b, 51, 18, 59, 41, RAMP_STEEL, bevel=True, rivets=True)
+            db.polygon([(54, 18), (60, 9), (63, 11), (58, 19)], fill=RAMP_CHROME[1])
+            db.line([(56, 18), (61, 4)], fill=RAMP_CHROME[2], width=1)
+            put_px(b, 61, 4, (255, 70, 70, 255))
+            for sx, sy in ((61, 7), (63, 6), (62, 9)):
+                put_px(b, sx, sy, (255, 195, 65, 255))
+
+            # Spiked dark-iron rocker trench-coat torso + steel chest plate
+            shaded_rect(b, 25, 26, 54, 57, RAMP_DARK_IRON, bevel=True, rivets=True, dither=True)
+            shaded_rect(b, 32, 27, 47, 45, RAMP_STEEL, bevel=True, rivets=True)
+            # Spiked chrome pauldrons
+            shaded_rect(b, 20, 25, 29, 33, RAMP_DARK_IRON, bevel=True, rivets=True)
+            shaded_rect(b, 50, 25, 59, 33, RAMP_DARK_IRON, bevel=True, rivets=True)
+            for sp_x in (21, 25, 52, 56):
+                db.polygon([(sp_x, 25), (sp_x + 2, 19), (sp_x + 4, 25)], fill=RAMP_CHROME[3])
+
+            # 4 spectral generator sockets across chest harness (Blue, Red, Yellow, Purple)
+            harness_cols = [
+                (70, 205, 255, 255),
+                (255, 65, 65, 255),
+                (255, 220, 65, 255),
+                (195, 95, 255, 255),
+            ]
+            for hi, hcol in enumerate(harness_cols):
+                hx = 33 + hi * 4
+                draw_emissive_eye(b, hx, 32, hx + 2, 35, hcol)
+
+            # Wild spiky blonde hair + neural cables
+            shaded_ellipse(b, 39, 13, 13.0, 9.5, RAMP_BLONDE, dither=True)
+            db.polygon([(26, 15), (21, 5), (32, 10)], fill=RAMP_BLONDE[2])
+            db.polygon([(34, 8), (39, 2), (43, 9)], fill=RAMP_BLONDE[3])
+            db.polygon([(46, 10), (54, 5), (51, 16)], fill=RAMP_BLONDE[2])
+            db.line([(28, 10), (24, 20)], fill=RAMP_CRIMSON[2], width=1)
+            db.line([(49, 10), (53, 21)], fill=(80, 235, 255, 255), width=1)
+
+            # Split half-organic / half-chrome face + glowing crimson cyber-eye + grin
+            shaded_ellipse(b, 39, 18, 9.5, 8.0, RAMP_LEATHER, dither=True)
+            for fy in range(10, 26):
+                for fx in range(39, 50):
+                    if get_px(b, fx, fy)[3] > 0:
+                        t_f = 0.72 - 0.35 * ((fx - 39) / 10.0) - 0.25 * ((fy - 10) / 16.0)
+                        put_px(b, fx, fy, ramp_tone(RAMP_CHROME, t_f, fx, fy, dither=True))
+            draw_emissive_eye(b, 33, 15, 36, 18, (255, 75, 45, 255))
+            draw_emissive_eye(b, 41, 14, 46, 19, glow)
+            db.line([(35, 22), (43, 22)], fill=(250, 252, 255, 255), width=2)
+
+            # Arms: Cyber-arm + jagged double-cutaway battle electric guitar pointing up-left
+            shaded_rect(a, 24, 26, 36, 36, RAMP_CHROME, bevel=True, rivets=True)
+            shaded_rect(a, 18, 29, 26, 38, RAMP_DARK_IRON, bevel=True)
+            # Jagged battle guitar body
+            da.polygon([(20, 24), (34, 29), (38, 42), (24, 46), (14, 36)], fill=RAMP_STEEL[1])
+            da.polygon([(22, 26), (32, 30), (35, 40), (25, 43), (17, 35)], fill=RAMP_DARK_IRON[2])
+            shaded_rect(a, 22, 32, 29, 36, RAMP_CHROME, bevel=True)  # pickups
+            put_px(a, 27, 40, RAMP_GOLD[3])
+            # Guitar neck & headstock extending up-left
+            da.line([(21, 29), (6, 17)], fill=RAMP_CHROME[2], width=3)
+            da.line([(21, 29), (6, 17)], fill=RAMP_BLONDE[2], width=1)
+            da.polygon([(7, 15), (1, 11), (3, 18), (9, 20)], fill=RAMP_COPPER[2])
+            # Spectral energy arcs along strings
+            da.line([(19, 28), (11, 20)], fill=(90, 245, 255, 255), width=1)
+            da.line([(16, 31), (8, 22)], fill=(255, 220, 75, 255), width=1)
+            put_px(a, 3, 14, (255, 235, 110, 255))
+            put_px(a, 14, 26, (90, 245, 255, 255))
+
+            # Legs: Tattered dark rocker trench tails + armored cyber-boots in wide power stance
+            da_l = dl
+            da_l.polygon([(24, 2), (56, 2), (62, 23), (50, 17), (40, 22), (30, 17), (18, 23)], fill=RAMP_DARK_IRON[1])
+            shaded_rect(l, 25, 12, 34, 28, RAMP_DARK_IRON, bevel=True)
+            shaded_rect(l, 46, 12, 55, 28, RAMP_DARK_IRON, bevel=True)
+            # Chrome knee-guards
+            shaded_rect(l, 24, 17, 35, 22, RAMP_CHROME, bevel=True, rivets=True)
+            shaded_rect(l, 45, 17, 56, 22, RAMP_CHROME, bevel=True, rivets=True)
+            # Heavy armored boots
+            shaded_rect(l, 20, 27, 35, 36, RAMP_STEEL, bevel=True, rivets=True)
+            shaded_rect(l, 45, 27, 60, 36, RAMP_STEEL, bevel=True, rivets=True)
+            put_px(l, 24, 24, (255, 65, 65, 255))
+            put_px(l, 55, 24, (195, 95, 255, 255))
 
         else:  # boss_satellite (Sputnik Bremen-4 from sputnik.jpg)
             # Spikes radiating from central sphere

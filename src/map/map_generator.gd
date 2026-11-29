@@ -14,37 +14,24 @@ enum BiomeTheme {
 }
 
 const SECTOR_THEMES: Dictionary = {
-	1: "PURPLE",
-	2: "YELLOW",
-	3: "RED",
+	1: "YELLOW",
+	2: "PURPLE",
+	3: "BLUE",
 	4: "BLUE"
 }
 
 static func get_sector_theme(sector: int, phase: int = -1) -> String:
 	if phase == int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT):
 		return "BLUE"
-	elif phase == int(StoryProgressionData.StoryPhase.CYCLE_1_DUO):
-		match sector:
-			1: return "RED"
-			2: return "BLUE"
-			_: return "BLUE"
-	elif phase == int(StoryProgressionData.StoryPhase.CYCLE_2_TRIO):
-		match sector:
-			1: return "YELLOW"
-			2: return "RED"
-			3: return "BLUE"
-			_: return "BLUE"
-	else:
-		# Canonical sequence: Purple (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
-		match sector:
-			1: return "PURPLE"
-			2: return "YELLOW"
-			3: return "RED"
-			4: return "BLUE"
-			_: return "BLUE"
+	match sector:
+		1: return "YELLOW"
+		2: return "PURPLE"
+		3: return "BLUE"
+		4: return "BLUE"
+		_: return "BLUE"
 
 static func get_sector_floor_count(sector: int, phase: int = -1) -> int:
-	if phase == int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT) and sector == 1:
+	if (phase == int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT) and sector == 1) or sector >= 3:
 		return SHORTENED_FLOORS
 	return TOTAL_FLOORS
 
@@ -55,13 +42,13 @@ static func get_sector_title(sector: int, phase: int = -1) -> String:
 
 	match theme:
 		"PURPLE", "GREEN":
-			return "СЕКТОР %d: Фиолетовый биом (Высотные радиовышки // Эфирный сектор)" % sector
+			return "СЕКТОР %d: Фиолетовый биом (Притон разбойников // Радиовышки)" % sector
 		"YELLOW":
-			return "СЕКТОР %d: Жёлтый биом (Промзона // Гусеничные цеха)" % sector
+			return "СЕКТОР %d: Жёлтый биом (Промзона // Старая Мельница)" % sector
 		"RED":
 			return "СЕКТОР %d: Красный биом (Сектор мародёров // Свалка)" % sector
 		"BLUE":
-			return "СЕКТОР %d: Синий биом (Ретранслятор Бремен-4 // Концертный зал)" % sector
+			return "СЕКТОР %d: Синий биом (Шпиль Бремен-4 // Финальный штурм)" % sector
 		_:
 			return "СЕКТОР %d" % sector
 

@@ -503,12 +503,14 @@ func _render_dialogue_state() -> void:
 			img_path.ends_with("story_cabin_mega_pyramid.png")
 			or img_path.ends_with("story_bremen_window_pyramid.png")
 			or img_path.ends_with("4-1-sputnik-boss-apperiance.jpg")
+			or img_path.ends_with("5-1-trubadur-full.jpg")
 			or img_path.ends_with("6-1-fake-boss-apperiance.jpg")
 		):
 			AudioManager.play_boss_theme(3)
 		elif (
 			img_path.ends_with("story_bremen_victory_concert.png")
 			or img_path.ends_with("4-2a-sputnik-boss-win.jpg")
+			or img_path.ends_with("5-4-trubadur-win.jpg")
 			or img_path.ends_with("6-4-fake-boss-win.jpg")
 			or img_path.ends_with("7-final.jpg")
 		):

@@ -516,12 +516,12 @@ static func _build_default_catalog_if_needed() -> void:
 		[&"boss_atamansha_crane", &"boss_atamansha_rotating"]
 	)
 	_register_modular_enemy(
-		"boss_satellite", "ФИНАЛ: Спящий Спутник Бремен-4", 3, false, true, "boss_satellite", "boss_satellite_orbital",
+		"boss_satellite", "БОСС ПРОЛОГА: Спящий Спутник Бремен-4", 3, false, true, "boss_satellite", "boss_satellite_orbital",
 		290, 160, 140, 5, 16, [esk_satellite, esk_press], [esk_acid, esk_satellite], 220, 5,
 		[&"boss_satellite_orbital", &"boss_satellite_homing", &"boss_satellite_interference"]
 	)
 	_register_modular_enemy(
-		"boss_censor", "Главный Ревизор эфира // Худсовет Бремен-4", 4, false, true, "boss_satellite", "boss_satellite_interference",
+		"boss_censor", "Кибер-Трубадур // Главный Ревизор эфира", 4, false, true, "boss_trubadur", "boss_satellite_interference",
 		810, 220, 200, 5, 18, [esk_censor_barrage, esk_censor_laser], [esk_censor_barrage, esk_censor_laser], 350, 10,
 		[&"boss_satellite_orbital", &"boss_satellite_homing", &"boss_satellite_interference"],
 		true

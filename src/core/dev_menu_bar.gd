@@ -58,7 +58,7 @@ func _ready() -> void:
 	hbox.add_child(_boss2_btn)
 
 	_boss3_btn = _make_dev_button(
-		"БОСС 3: Спутник",
+		"БОСС 3: Трубадур",
 		Color(1.0, 0.55, 0.65),
 		func() -> void:
 			_trigger_boss_jump(3)
@@ -68,7 +68,7 @@ func _ready() -> void:
 	hbox.add_child(_boss3_btn)
 
 	_boss4_btn = _make_dev_button(
-		"БОСС 4: Ревизор",
+		"ФИНАЛ: Трубадур",
 		Color(0.55, 1.0, 0.65),
 		func() -> void:
 			_trigger_boss_jump(4)

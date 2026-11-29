@@ -55,6 +55,7 @@ var run_elapsed_sec: float = 0.0
 var run_enemies_defeated: int = 0
 var run_scrap_earned: int = 0
 var run_cores_earned: int = 0
+var last_victory_stats: Dictionary = {}
 
 func _detect_automated_test_mode() -> bool:
 	for arg: String in OS.get_cmdline_args():
@@ -429,10 +430,10 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 		clean_theme = "PURPLE"
 	elif boss_id == "boss_censor":
 		companion_id = &""
-		timeline = "res://data/dialogues/boss_postlude_sector3.dtl"
-		timeline_id = "boss_postlude_sector3"
-		photo_path = "res://assets/photos/6-4-fake-boss-win.jpg"
-		post_title = "ФИНАЛЬНЫЙ СЕКТОР: СВЕРЖЕНИЕ ЦЕНЗОРА"
+		timeline = "res://data/dialogues/boss_postlude_trubadur_quartet.dtl"
+		timeline_id = "boss_postlude_trubadur_quartet"
+		photo_path = "res://assets/photos/5-4-trubadur-win.jpg"
+		post_title = "ФИНАЛ: КИБЕР-ТРУБАДУР ПОВЕРЖЕН!"
 		fusion_tier = 3
 		clean_theme = "BLUE"
 	elif current_sector == 1:
@@ -501,6 +502,17 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 			current_sector = 0
 			if story_progression != null and story_progression.current_phase == StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT:
 				advance_story_phase()
+	elif boss_id == "boss_censor":
+		if story_progression != null and int(story_progression.current_phase) < int(StoryProgressionData.StoryPhase.COMPLETED):
+			var prev_members: Array[StringName] = story_progression.unlocked_party_members.duplicate()
+			var prev_tiers: Array[int] = story_progression.unlocked_fusion_tiers.duplicate()
+			story_progression.set_phase(StoryProgressionData.StoryPhase.COMPLETED, true)
+			for m: StringName in prev_members:
+				if not story_progression.unlocked_party_members.has(m):
+					story_progression.unlocked_party_members.append(m)
+			for t: int in prev_tiers:
+				if not story_progression.unlocked_fusion_tiers.has(t):
+					story_progression.unlocked_fusion_tiers.append(t)
 	elif companion_id == &"MULE" or boss_id == "boss_press":
 		if story_progression != null and int(story_progression.current_phase) < int(StoryProgressionData.StoryPhase.CYCLE_2_TRIO):
 			advance_story_phase()
@@ -541,6 +553,9 @@ func advance_to_next_sector() -> void:
 		recruit_cat("MULE")
 	if current_sector >= 3:
 		recruit_cat("COCK")
+		if story_progression != null:
+			for ft: int in [1, 2, 3]:
+				story_progression.unlock_fusion_tier(ft)
 	for cat: CatMechInstance in party:
 		for slot: PartData.PartSlot in [PartData.PartSlot.BODY, PartData.PartSlot.ARMS, PartData.PartSlot.LEGS]:
 			var part: PartInstance = cat.get_part(slot)
@@ -571,6 +586,9 @@ func jump_to_boss_battle(target_sector: int = -1) -> Dictionary:
 		recruit_cat("MULE")
 	if current_sector >= 3:
 		recruit_cat("COCK")
+		if story_progression != null:
+			for ft: int in [1, 2, 3]:
+				story_progression.unlock_fusion_tier(ft)
 
 	for cat: CatMechInstance in party:
 		cat.reset_combat_statuses()
@@ -605,19 +623,23 @@ func jump_to_boss_battle(target_sector: int = -1) -> Dictionary:
 	var boss_titles: Dictionary = {
 		1: "МЕЛЬНИЦА СВАЛКИ // ХОЗЯИН ОСЛА (ТРЁХГОЛОВЫЙ ПРЕСС)",
 		2: "ПРИТОН РАЗБОЙНИКОВ // ПЕТУХ И СУП АТАМАНШИ",
-		3: "ВЕРШИНА БРЕМЕН-4 // СПУТНИК В ЭФИРЕ",
-		4: "ВЕРШИНА БРЕМЕН-4 // ИСТИННЫЙ РЕВИЗОР ЭФИРА"
+		3: "ШПИЛЬ БРЕМЕН-4 // КИБЕР-ТРУБАДУР (ФИНАЛЬНЫЙ БОСС)",
+		4: "ШПИЛЬ БРЕМЕН-4 // КИБЕР-ТРУБАДУР (ФИНАЛЬНЫЙ БОСС)"
 	}
 	var boss_btns: Dictionary = {
 		1: "В БОЙ ЗА СПАСЕНИЕ ОСЛА ->",
 		2: "В БОЙ ЗА СПАСЕНИЕ ПЕТУХА ->",
-		3: "В БОЙ ЗА РЕТРАНСЛЯТОР ->",
-		4: "ВЛОМИТЬСЯ В ОКНО (ФИНАЛЬНЫЙ БОЙ) ->"
+		3: "НАЧАТЬ ФИНАЛЬНЫЙ БАТТЛ КВАРТЕТА ->",
+		4: "НАЧАТЬ ФИНАЛЬНЫЙ БАТТЛ КВАРТЕТА ->"
 	}
+	var next_pl: Dictionary = {"node_id": boss_node_id, "node_type": "BOSS"}
+	if current_sector >= 3:
+		next_pl["boss_id"] = "boss_censor"
+		next_pl["biome_theme"] = "BLUE"
 	var payload: Dictionary = {
 		"timeline": prelude_path,
 		"next_scene": &"BATTLE",
-		"next_payload": {"node_id": boss_node_id, "node_type": "BOSS"},
+		"next_payload": next_pl,
 		"title": String(boss_titles.get(current_sector, "БОЕВАЯ ТРЕВОГА")),
 		"continue_text": String(boss_btns.get(current_sector, "В БОЙ ->"))
 	}
@@ -753,7 +775,7 @@ func complete_run_victory() -> Dictionary:
 	add_meta_rewards(VICTORY_BONUS_SCRAP, VICTORY_BONUS_CORES)
 	delete_run_save()
 
-	return {
+	var stats: Dictionary = {
 		"elapsed_sec": maxi(1, int(round(run_elapsed_sec))),
 		"formatted_time": formatted_time,
 		"enemies_defeated": run_enemies_defeated,
@@ -767,6 +789,8 @@ func complete_run_victory() -> Dictionary:
 		"successful_evacuations": successful_evacuations,
 		"ng_cycle": ng_cycle
 	}
+	last_victory_stats = stats.duplicate(true)
+	return stats
 
 # --- Сериализация MetaState (user://meta_save.json) ---
 

@@ -325,21 +325,35 @@ func _ready() -> void:
 	boss_arena._enemies[0].body_part.current_hp = 0
 	boss_arena._handle_victory()
 
+	await get_tree().process_frame
 	assert(boss_arena._end_overlay.visible, "Victory overlay must be visible on Sector 3 boss defeat")
+	assert(boss_arena._end_overlay.position.y + boss_arena._end_overlay.size.y <= 360.0, "Final victory overlay must fit inside 640x360 viewport")
 	assert(
-		boss_arena._end_title.text == "СИГНАЛ SOS БРЕМЕН-4 ПЕРЕДАН В ОТКРЫТЫЙ КОСМОС!",
-		"Victory title must match Bremen-4 SOS broadcast message"
+		boss_arena._end_title.text == "КИБЕР-ТРУБАДУР ПОВЕРЖЕН! ЭФИР БРЕМЕН-4 СВОБОДЕН!",
+		"Victory title must match Cyber-Trubadur final victory message"
 	)
-	assert(boss_arena._end_desc.text.contains("07:05"), "Victory screen must display formatted run time")
-	assert(boss_arena._end_desc.text.contains("Побеждено врагов: 13"), "Victory screen must display total defeated enemies")
-	assert(boss_arena._end_desc.text.contains("Спасенные детали:"), "Victory screen must display salvaged parts count")
-	assert(boss_arena._end_desc.text.contains("Заработанные ресурсы:"), "Victory screen must display earned resources")
 	assert(boss_arena._end_btn.text == "В ЛАГЕРЬ БРОДЯГ (ХАБ)", "Victory screen must have Hub return button")
 	assert(not SaveManager.has_active_run and not FileAccess.file_exists(SaveManager.RUN_SAVE_PATH), "Current run save must be deleted on victory")
 	assert(SaveManager.titanium_scrap >= pre_scrap + SaveManager.VICTORY_BONUS_SCRAP, "Meta titanium scrap bonus must be awarded")
 	assert(SaveManager.ai_cores >= pre_cores + SaveManager.VICTORY_BONUS_CORES, "Meta AI cores bonus must be awarded")
+	assert(String(SaveManager.last_victory_stats.get("formatted_time", "")) == "07:05", "last_victory_stats must store formatted run time")
+	assert(int(SaveManager.last_victory_stats.get("enemies_defeated", 0)) == 13, "last_victory_stats must store total defeated enemies")
 	SaveManager.load_meta()
 	assert(SaveManager.successful_evacuations == pre_evacs + 1, "Successful evacuations counter must be persisted in meta_save.json")
+
+	var ep_stats_8: EpilogueScene = (load("res://src/epilogue/epilogue_scene.tscn") as PackedScene).instantiate() as EpilogueScene
+	ep_stats_8.setup_epilogue({"act": 3, "victory_stats": SaveManager.last_victory_stats})
+	add_child(ep_stats_8)
+	await get_tree().process_frame
+	assert(ep_stats_8.get_current_act() == EpilogueScene.Act.VICTORY_STATS, "EpilogueScene act=3 must open VICTORY_STATS")
+	assert(ep_stats_8._stats_panel.position.y + ep_stats_8._stats_panel.size.y <= 360.0, "EpilogueScene victory stats panel must fit inside 640x360")
+	var stats_txt_8: String = ep_stats_8.get_victory_stats_text()
+	assert(stats_txt_8.contains("07:05"), "EpilogueScene victory stats must display formatted run time")
+	assert(stats_txt_8.contains("Побеждено врагов: 13"), "EpilogueScene victory stats must display total defeated enemies")
+	assert(stats_txt_8.contains("Спасенные детали:"), "EpilogueScene victory stats must display salvaged parts count")
+	assert(stats_txt_8.contains("Заработанные ресурсы:"), "EpilogueScene victory stats must display earned resources")
+	ep_stats_8.queue_free()
+	await get_tree().process_frame
 
 	boss_arena.queue_free()
 	await get_tree().process_frame
@@ -378,10 +392,11 @@ func _ready() -> void:
 	assert(SaveManager.current_sector == 2 and SaveManager.current_floor == 15, "Sector 2 boss jump must set sector=2, floor=15")
 	assert(SaveManager.party.size() == 3 and SaveManager.has_party_member("MULE"), "Sector 2 boss jump must include MULE")
 
-	# Jump directly to Sector 3 boss prelude dialogue
+	# Jump directly to Sector 3 boss prelude dialogue (shortened 7-floor Spire Bremen-4 -> Cyber-Trubadur boss_censor)
 	var p3: Dictionary = SaveManager.jump_to_boss_battle(3)
 	assert(captured_scene[0] == "EVENT" and String(p3.get("timeline", "")) == "res://data/dialogues/boss_prelude_sector3.dtl", "jump_to_boss_battle(3) must request EVENT with boss_prelude_sector3.dtl")
-	assert(SaveManager.current_sector == 3 and SaveManager.current_floor == 15, "Sector 3 boss jump must set sector=3, floor=15")
+	assert(SaveManager.current_sector == 3 and SaveManager.current_floor == MapGenerator.SHORTENED_FLOORS, "Sector 3 boss jump must set sector=3, floor=7")
+	assert(String((p3.get("next_payload", {}) as Dictionary).get("boss_id", "")) == "boss_censor", "Sector 3 boss jump must target boss_censor (Cyber-Trubadur)")
 	assert(SaveManager.party.size() == 4 and SaveManager.has_party_member("COCK"), "Sector 3 boss jump must include full quartet")
 
 	EventBus.request_scene_change.disconnect(scene_cb)
@@ -1085,22 +1100,22 @@ func _ready() -> void:
 	assert(MapGenerator.get_sector_theme(1, int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT)) == "BLUE", "Sector theme for CYCLE_0 must be BLUE")
 	assert(MapGenerator.get_sector_floor_count(1, int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT)) == 7, "Sector floor count for CYCLE_0 must be 7")
 
-	# Canonical sequence: Purple (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
-	var dag_s1: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 1, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
-	assert(dag_s1[dag_s1.size() - 1]["floor"] == 15 and dag_s1[0]["theme"] == "PURPLE", "Sector 1 must be 15 floors and PURPLE theme")
-	assert(MapGenerator.get_sector_theme(1) == "PURPLE", "Sector 1 default theme must be PURPLE")
-	assert(MapGenerator.get_sector_title(1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET)).find("Фиолетовый биом") != -1, "Sector 1 title must mention Фиолетовый биом")
+	# Canonical unified campaign sequence: Yellow (Sector 1, 15) -> Purple (Sector 2, 15) -> Blue (Sector 3, 7)
+	var dag_s1: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 1, -1, int(StoryProgressionData.StoryPhase.CYCLE_1_DUO))
+	assert(dag_s1[dag_s1.size() - 1]["floor"] == 15 and dag_s1[0]["theme"] == "YELLOW", "Sector 1 must be 15 floors and YELLOW theme")
+	assert(MapGenerator.get_sector_theme(1) == "YELLOW", "Sector 1 default theme must be YELLOW")
+	assert(MapGenerator.get_sector_title(1, int(StoryProgressionData.StoryPhase.CYCLE_1_DUO)).find("Жёлтый биом") != -1, "Sector 1 title must mention Жёлтый биом")
 
-	var dag_s2: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 2, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
-	assert(dag_s2[dag_s2.size() - 1]["floor"] == 15 and dag_s2[0]["theme"] == "YELLOW", "Sector 2 must be 15 floors and YELLOW theme")
-	assert(MapGenerator.get_sector_theme(2) == "YELLOW", "Sector 2 default theme must be YELLOW")
+	var dag_s2: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 2, -1, int(StoryProgressionData.StoryPhase.CYCLE_2_TRIO))
+	assert(dag_s2[dag_s2.size() - 1]["floor"] == 15 and dag_s2[0]["theme"] == "PURPLE", "Sector 2 must be 15 floors and PURPLE theme")
+	assert(MapGenerator.get_sector_theme(2) == "PURPLE", "Sector 2 default theme must be PURPLE")
 
 	var dag_s3: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 3, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
-	assert(dag_s3[dag_s3.size() - 1]["floor"] == 15 and dag_s3[0]["theme"] == "RED", "Sector 3 must be 15 floors and RED theme")
-	assert(MapGenerator.get_sector_theme(3) == "RED", "Sector 3 default theme must be RED")
+	assert(dag_s3[dag_s3.size() - 1]["floor"] == MapGenerator.SHORTENED_FLOORS and dag_s3[0]["theme"] == "BLUE", "Sector 3 must be shortened 7 floors and BLUE theme")
+	assert(MapGenerator.get_sector_theme(3) == "BLUE", "Sector 3 default theme must be BLUE")
 
 	var dag_s4: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 4, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
-	assert(dag_s4[dag_s4.size() - 1]["floor"] == 15 and dag_s4[0]["theme"] == "BLUE", "Sector 4 must be 15 floors and BLUE theme")
+	assert(dag_s4[dag_s4.size() - 1]["floor"] == MapGenerator.SHORTENED_FLOORS and dag_s4[0]["theme"] == "BLUE", "Sector 4 must be shortened 7 floors and BLUE theme")
 	assert(MapGenerator.get_sector_theme(4) == "BLUE", "Sector 4 default theme must be BLUE")
 
 	print("[15] Issue #28: Dynamic 4-Run Story Loop, Biome Themes, Save/Load Roundtrip & Wipe Persistence verified OK")
@@ -1386,7 +1401,9 @@ func _ready() -> void:
 	assert(SaveManager.party.size() == 4 and SaveManager.has_party_member("COCK"), "Next run must retain full quartet including COCK")
 	assert(SaveManager.is_fusion_tier_unlocked(CombatFusionController.FusionTier.ROBO_MEGA_PYRAMID), "Next run must retain ROBO_MEGA_PYRAMID unlock")
 
-	# 17.7 Verify CombatArena UI integration upon boss victory
+	# 17.7 Verify CombatArena UI integration upon boss victory (first-time M.U.L.E. rescue in CYCLE_1_DUO)
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_1_DUO)
+	SaveManager.start_new_run(999444)
 	var arena_packed: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
 	var arena_inst: CombatArena = arena_packed.instantiate() as CombatArena
 	arena_inst.setup_battle({"node_type": "BOSS", "biome_theme": "YELLOW", "boss_id": "boss_press"})
@@ -1397,6 +1414,7 @@ func _ready() -> void:
 	assert(arena_inst._end_btn.text.find("M.U.L.E.") != -1, "Victory button text must mention M.U.L.E. rescue")
 	arena_inst.queue_free()
 	await get_tree().process_frame
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET)
 
 	print("[17] Issue #31: Biome boss defeat triggers and companion rescue pipeline (MULE & COCK) verified OK")
 
@@ -2074,21 +2092,15 @@ func _ready() -> void:
 
 	print("[22] Issue #43: Arts compression & dialogue preview aspect ratio verified OK")
 
-	# 23. Elimination of Duplicate Robbers' Cabin Scene & Routing to Epilogue Rock Concert
-	print("\n--- [23] VERIFYING ELIMINATION OF DUPLICATE CABIN SCENE & ROCK CONCERT ROUTING ---")
+	# 23. Unified Final Boss (Cyber-Trubadur / boss_censor), Zero Duplicate Cabin Scene & Rock Concert Routing
+	print("\n--- [23] VERIFYING UNIFIED FINAL BOSS (CYBER-TRUBADUR) & ROCK CONCERT ROUTING ---")
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET)
 	SaveManager.start_new_run()
-	SaveManager.current_sector = 2
+	SaveManager.current_sector = 3
 	SaveManager.recruit_cat("HOUND")
 	SaveManager.recruit_cat("MULE")
 	SaveManager.recruit_cat("COCK")
 	assert(SaveManager.party.size() == 4, "Party must have all 4 members for quartet finale test")
-
-	# 23.1 Test Quartet defeat of Sputnik transition chain in CombatArena
-	var arena_23_packed: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
-	var test_arena: CombatArena = arena_23_packed.instantiate() as CombatArena
-	test_arena.setup_battle({"node_id": 88, "node_type": "BOSS", "boss_id": "boss_satellite", "biome_theme": "BLUE"})
-	add_child(test_arena)
-	await get_tree().process_frame
 
 	var captured_scene_23: Array[StringName] = [&""]
 	var captured_payload_23: Array[Dictionary] = [{}]
@@ -2096,23 +2108,30 @@ func _ready() -> void:
 		captured_scene_23[0] = sn
 		captured_payload_23[0] = sp
 
-	EventBus.request_scene_change.connect(on_scene_change)
-	test_arena._enemies[0].body_part.current_hp = 0
-	test_arena._handle_victory()
-	test_arena._end_btn.pressed.emit()
+	# 23.1 Test boss_censor (Cyber-Trubadur) transition chain & victory stats in CombatArena
+	var arena_23_packed: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var censor_arena: CombatArena = arena_23_packed.instantiate() as CombatArena
+	censor_arena.setup_battle({"node_id": 89, "node_type": "BOSS", "boss_id": "boss_censor", "biome_theme": "BLUE"})
+	add_child(censor_arena)
 	await get_tree().process_frame
 
-	assert(captured_scene_23[0] == &"VIDEO", "Must transition to VIDEO player for 5-1-trubadur-full.jpg")
-	assert(captured_payload_23[0]["image_path"] == "res://assets/photos/5-1-trubadur-full.jpg", "Must show 5-1-trubadur-full.jpg")
+	EventBus.request_scene_change.connect(on_scene_change)
+	censor_arena._enemies[0].final_boss_controller.is_defeated = true
+	censor_arena._handle_victory()
+	await get_tree().process_frame
+	assert(censor_arena._epilogue_btn.visible, "Final boss victory must show _epilogue_btn")
+	assert(censor_arena._end_overlay.position.y + censor_arena._end_overlay.size.y <= 360.0, "Final boss overlay must fit inside 640x360 viewport")
+	assert(not SaveManager.has_active_run, "Final boss victory must complete run and delete run save")
+	censor_arena._epilogue_btn.pressed.emit()
+	await get_tree().process_frame
 
-	# Step 1: Trubadur postlude payload
-	var p1_trubadur: Dictionary = captured_payload_23[0]["next_payload"] as Dictionary
-	assert(p1_trubadur["timeline_name"] == "boss_postlude_trubadur_quartet", "Must route to boss_postlude_trubadur_quartet")
-	assert(captured_payload_23[0]["next_scene"] == &"EVENT", "Next scene after video must be EVENT")
+	# Step 1: Quartet postlude event (boss_postlude_trubadur_quartet)
+	assert(captured_scene_23[0] == &"EVENT", "Must transition to EVENT for boss_postlude_trubadur_quartet")
+	assert(captured_payload_23[0]["timeline_name"] == "boss_postlude_trubadur_quartet", "Must route to boss_postlude_trubadur_quartet")
 
 	# Step 2: 5-4-tubadur-win.ogv victory video -> Cabin exterior cutscene payload
-	var p2_quartet_win_video: Dictionary = p1_trubadur["next_payload"] as Dictionary
-	assert(p1_trubadur["next_scene"] == &"VIDEO", "Next scene after quartet postlude must be VIDEO")
+	var p2_quartet_win_video: Dictionary = captured_payload_23[0]["next_payload"] as Dictionary
+	assert(captured_payload_23[0]["next_scene"] == &"VIDEO", "Next scene after quartet postlude must be VIDEO")
 	assert(p2_quartet_win_video.get("video_path", "") == "res://assets/videos/5-4-tubadur-win.ogv", "Must play 5-4-tubadur-win.ogv")
 	assert(p2_quartet_win_video["next_scene"] == &"VIDEO", "Next scene after quartet win video must be VIDEO")
 	var p2_cabin_cutscene: Dictionary = p2_quartet_win_video["next_payload"] as Dictionary
@@ -2132,38 +2151,12 @@ func _ready() -> void:
 	assert(p4_concert_cutscene["next_scene"] == &"EPILOGUE", "7-final.jpg must route directly to EPILOGUE scene")
 	var p5_concert: Dictionary = p4_concert_cutscene["next_payload"] as Dictionary
 	assert(int(p5_concert.get("act", 0)) == 2, "EPILOGUE payload must launch Act 2 (Rock Concert)")
+	assert(p5_concert.has("victory_stats") and not (p5_concert["victory_stats"] as Dictionary).is_empty(), "EPILOGUE concert payload must carry victory_stats for Act 3")
 	assert(p4_concert_cutscene.get("action_on_complete", "") == "finish_run", "Must mark action_on_complete as finish_run")
 
 	# Verify that duplicate epilogue_cabin_scene.dtl is completely absent from the entire payload tree
 	var serialized_payload: String = str(captured_payload_23[0])
 	assert(not serialized_payload.contains("epilogue_cabin_scene"), "Duplicate epilogue_cabin_scene must NOT be present in transition chain")
-
-	EventBus.request_scene_change.disconnect(on_scene_change)
-	test_arena.queue_free()
-	await get_tree().process_frame
-
-	# 23.2 Test boss_censor transition chain in CombatArena
-	var censor_arena: CombatArena = arena_23_packed.instantiate() as CombatArena
-	censor_arena.setup_battle({"node_id": 89, "node_type": "BOSS", "boss_id": "boss_censor", "biome_theme": "BLUE"})
-	add_child(censor_arena)
-	await get_tree().process_frame
-
-	EventBus.request_scene_change.connect(on_scene_change)
-	censor_arena._enemies[0].body_part.current_hp = 0
-	censor_arena._handle_victory()
-	censor_arena._end_btn.pressed.emit()
-	await get_tree().process_frame
-
-	assert(captured_scene_23[0] == &"VIDEO", "Censor defeat must transition to VIDEO")
-	assert(captured_payload_23[0]["image_path"] == "res://assets/photos/6-4-fake-boss-win.jpg", "Must show 6-4-fake-boss-win.jpg")
-	var censor_post: Dictionary = captured_payload_23[0]["next_payload"] as Dictionary
-	assert(censor_post["timeline_name"] == "boss_postlude_sector3", "Must route to boss_postlude_sector3")
-	var censor_concert_cut: Dictionary = censor_post["next_payload"] as Dictionary
-	assert(censor_concert_cut["image_path"] == "res://assets/photos/7-final.jpg", "Must show 7-final.jpg")
-	assert(censor_concert_cut["next_scene"] == &"EPILOGUE", "Censor 7-final.jpg must route directly to EPILOGUE scene")
-	var censor_concert_payload: Dictionary = censor_concert_cut["next_payload"] as Dictionary
-	assert(int(censor_concert_payload.get("act", 0)) == 2, "Must launch Act 2 (Rock Concert)")
-	assert(not str(captured_payload_23[0]).contains("epilogue_cabin_scene"), "Duplicate epilogue_cabin_scene must not be present for Censor")
 
 	EventBus.request_scene_change.disconnect(on_scene_change)
 	censor_arena.queue_free()
@@ -2890,11 +2883,11 @@ func _ready() -> void:
 	solo_arena_51.queue_free()
 	await get_tree().process_frame
 
-	# 26.4 Press Boss victory -> 2-3a-press-boss-win.ogv
+	# 26.4 Press Boss victory -> 2-3a-press-boss-win.ogv -> rescue MULE -> Trio Trubadur cutscene (2-4-trubadur-win.ogv) -> Sector 2 MAP (no repeat Sputnik battle!)
 	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_1_DUO)
 	SaveManager.start_new_run()
 	var press_arena_51: CombatArena = arena_51_packed.instantiate() as CombatArena
-	press_arena_51.setup_battle({"node_id": 92, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "ORANGE"})
+	press_arena_51.setup_battle({"node_id": 92, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "YELLOW"})
 	add_child(press_arena_51)
 	await get_tree().process_frame
 	press_arena_51._enemies[0].body_part.current_hp = 0
@@ -2903,33 +2896,24 @@ func _ready() -> void:
 	await get_tree().process_frame
 	assert(cap_scene_51[0] == &"VIDEO", "Press defeat must emit VIDEO")
 	assert(String(cap_payload_51[0].get("video_path", "")) == "res://assets/videos/2-3a-press-boss-win.ogv", "Must play 2-3a-press-boss-win.ogv after defeating Press")
+	var press_rescue_ev: Dictionary = cap_payload_51[0].get("next_payload", {}) as Dictionary
+	assert(String(press_rescue_ev.get("timeline_name", "")) == "dialogic_rescue_mule", "Press defeat must chain to dialogic_rescue_mule")
+	var trio_intro_pic: Dictionary = press_rescue_ev.get("next_payload", {}) as Dictionary
+	assert(String(trio_intro_pic.get("image_path", "")) == "res://assets/photos/5-1-trubadur-full.jpg", "Mule rescue must show 5-1-trubadur-full.jpg")
+	var trio_post_ev: Dictionary = trio_intro_pic.get("next_payload", {}) as Dictionary
+	assert(String(trio_post_ev.get("timeline_name", "")) == "boss_postlude_trubadur_trio", "Must run boss_postlude_trubadur_trio without repeat boss battle")
+	var trio_win_vid: Dictionary = trio_post_ev.get("next_payload", {}) as Dictionary
+	assert(String(trio_win_vid.get("video_path", "")) == "res://assets/videos/2-4-trubadur-win.ogv", "Must play 2-4-trubadur-win.ogv after Trio Trubadur cutscene")
+	var trio_next_ev: Dictionary = trio_win_vid.get("next_payload", {}) as Dictionary
+	assert(String(trio_next_ev.get("timeline_name", "")) == "story_intro_trio", "Must play story_intro_trio")
+	assert(String(trio_next_ev.get("action_on_complete", "")) == "advance_sector", "Must advance to Sector 2 after story_intro_trio")
+	assert(trio_next_ev.get("next_scene", &"") == &"MAP", "Must route to Sector 2 MAP")
 	press_arena_51.queue_free()
 	await get_tree().process_frame
 
-	# 26.5 Cycle 1 Trio -> 2nd Trubadur victory -> 2-4-trubadur-win.ogv
-	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_1_DUO)
+	# 26.5 Atamansha Boss victory -> 3-2a-atamansha-boss-win.ogv -> rescue COCK -> shortened Sector 3 MAP
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_2_TRIO)
 	SaveManager.start_new_run()
-	SaveManager.recruit_cat("MULE")
-	assert(SaveManager.party.size() == 3, "Trio run must have 3 members")
-	var trio_arena_51: CombatArena = arena_51_packed.instantiate() as CombatArena
-	trio_arena_51.setup_battle({"node_id": 93, "node_type": "BOSS", "boss_id": "boss_satellite", "biome_theme": "BLUE"})
-	add_child(trio_arena_51)
-	await get_tree().process_frame
-	trio_arena_51._enemies[0].body_part.current_hp = 0
-	trio_arena_51._handle_victory()
-	trio_arena_51._end_btn.pressed.emit()
-	await get_tree().process_frame
-	var s1_ev: Dictionary = cap_payload_51[0].get("next_payload", {}) as Dictionary
-	assert(String(s1_ev.get("timeline_name", "")) == "boss_postlude_trubadur_trio", "Trio Sputnik win must run boss_postlude_trubadur_trio")
-	var s1_win_vid: Dictionary = s1_ev.get("next_payload", {}) as Dictionary
-	assert(String(s1_win_vid.get("video_path", "")) == "res://assets/videos/2-4-trubadur-win.ogv", "Must play 2-4-trubadur-win.ogv after 2nd Trubadur win")
-	trio_arena_51.queue_free()
-	await get_tree().process_frame
-
-	# 26.6 Atamansha Boss victory -> 3-2a-atamansha-boss-win.ogv
-	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_1_DUO)
-	SaveManager.start_new_run()
-	SaveManager.recruit_cat("MULE")
 	SaveManager.current_sector = 2
 	var atamansha_arena_51: CombatArena = arena_51_packed.instantiate() as CombatArena
 	atamansha_arena_51.setup_battle({"node_id": 94, "node_type": "BOSS", "boss_id": "boss_atamansha", "biome_theme": "PURPLE"})
@@ -2941,6 +2925,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	assert(cap_scene_51[0] == &"VIDEO", "Atamansha defeat must emit VIDEO")
 	assert(String(cap_payload_51[0].get("video_path", "")) == "res://assets/videos/3-2a-atamansha-boss-win.ogv", "Must play 3-2a-atamansha-boss-win.ogv after defeating Atamansha")
+	var cock_rescue_ev: Dictionary = cap_payload_51[0].get("next_payload", {}) as Dictionary
+	assert(String(cock_rescue_ev.get("timeline_name", "")) == "dialogic_rescue_cock", "Atamansha defeat must chain to dialogic_rescue_cock")
+	assert(String(cock_rescue_ev.get("action_on_complete", "")) == "advance_sector", "Must advance to Sector 3 after rescuing COCK")
+	assert(cock_rescue_ev.get("next_scene", &"") == &"MAP", "Must route to Sector 3 MAP (not skip directly to BATTLE)")
 	atamansha_arena_51.queue_free()
 	await get_tree().process_frame
 
@@ -4394,6 +4382,128 @@ func _ready() -> void:
 	if SaveManager.settings != null:
 		SaveManager.settings.dev_menu_enabled = prev_dev_menu_79
 	print("[36] Issue #79: Button sizing in HBoxContainer & DevMenuBar layout verified OK")
+
+	# =========================================================================
+	# [37] Issue #81: Unified Story Loop, Cyber-Trubadur Visuals & Replay/NG+
+	# =========================================================================
+	print("\n--- [37] VERIFYING ISSUE #81: UNIFIED STORY, CYBER-TRUBADUR VISUALS & REPLAY ---")
+
+	# 37.1 Cyber-Trubadur sprites & portraits exist and load; boss_censor uses boss_trubadur
+	for trub_sp: String in [
+		"res://assets/sprites/enemies/boss_trubadur.png",
+		"res://assets/sprites/enemies/boss_trubadur_body.png",
+		"res://assets/sprites/enemies/boss_trubadur_arms.png",
+		"res://assets/sprites/enemies/boss_trubadur_legs.png",
+		"res://assets/sprites/portraits/trubadur_normal.png",
+		"res://assets/sprites/portraits/trubadur_battle.png",
+		"res://assets/sprites/portraits/trubadur_glitch.png",
+		"res://assets/sprites/portraits/trubadur_damaged.png"
+	]:
+		assert(ResourceLoader.exists(trub_sp), "Cyber-Trubadur visual asset must exist: " + trub_sp)
+		assert(ResourceLoader.load(trub_sp) != null, "Cyber-Trubadur visual asset must load: " + trub_sp)
+
+	var censor_81: EnemyData = DataCatalog.get_enemy("boss_censor")
+	assert(censor_81 != null and censor_81.sprite_prefix == "boss_trubadur", "boss_censor must use boss_trubadur sprite_prefix")
+
+	# 37.2 Replaced 1-fb-taubadur-win.ogv video loads cleanly
+	assert(ResourceLoader.exists("res://assets/videos/1-fb-taubadur-win.ogv"), "1-fb-taubadur-win.ogv must exist")
+	assert(ResourceLoader.load("res://assets/videos/1-fb-taubadur-win.ogv") is VideoStream, "1-fb-taubadur-win.ogv must load as VideoStream")
+
+	# 37.3 Replay / NG+ Press & Atamansha victories advance Sector 1 -> Sector 2 -> Sector 3 cleanly
+	var cap_sc_81: Array[StringName] = [&""]
+	var cap_pl_81: Array[Dictionary] = [{}]
+	var cb_81: Callable = func(sn: StringName, sp: Dictionary) -> void:
+		cap_sc_81[0] = sn
+		cap_pl_81[0] = sp
+	EventBus.request_scene_change.connect(cb_81)
+
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.COMPLETED)
+	SaveManager.start_new_run(818181)
+	assert(SaveManager.party.size() == 4 and SaveManager.has_party_member("COCK"), "Replay/NG+ run must start with full Quartet")
+	assert(SaveManager.current_sector == 1, "Replay/NG+ run must start at Sector 1")
+
+	var arena_81_packed: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
+	var press_replay_81: CombatArena = arena_81_packed.instantiate() as CombatArena
+	press_replay_81.setup_battle({"node_id": 811, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "YELLOW"})
+	add_child(press_replay_81)
+	await get_tree().process_frame
+	press_replay_81._enemies[0].body_part.current_hp = 0
+	press_replay_81._handle_victory()
+	press_replay_81._end_btn.pressed.emit()
+	await get_tree().process_frame
+	assert(cap_sc_81[0] == &"VIDEO" and cap_pl_81[0].get("next_scene", &"") == &"MAP", "Replay Press defeat must advance directly to Sector 2 MAP")
+	assert(String(cap_pl_81[0].get("action_on_complete", "")) == "advance_sector", "Replay Press defeat must carry action_on_complete=advance_sector")
+	press_replay_81.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.advance_to_next_sector()
+	assert(SaveManager.current_sector == 2, "Sector after Press must be 2")
+	var atamansha_replay_81: CombatArena = arena_81_packed.instantiate() as CombatArena
+	atamansha_replay_81.setup_battle({"node_id": 812, "node_type": "BOSS", "boss_id": "boss_atamansha", "biome_theme": "PURPLE"})
+	add_child(atamansha_replay_81)
+	await get_tree().process_frame
+	atamansha_replay_81._enemies[0].body_part.current_hp = 0
+	atamansha_replay_81._handle_victory()
+	atamansha_replay_81._end_btn.pressed.emit()
+	await get_tree().process_frame
+	assert(cap_sc_81[0] == &"VIDEO" and cap_pl_81[0].get("next_scene", &"") == &"MAP", "Replay Atamansha defeat must advance directly to Sector 3 MAP")
+	assert(String(cap_pl_81[0].get("action_on_complete", "")) == "advance_sector", "Replay Atamansha defeat must carry action_on_complete=advance_sector")
+	atamansha_replay_81.queue_free()
+	await get_tree().process_frame
+	EventBus.request_scene_change.disconnect(cb_81)
+
+	# 37.4 Sector 3 (7 floors, BLUE) BOSS spawns boss_censor (Cyber-Trubadur) with FinalBossController & boss_trubadur rig
+	SaveManager.advance_to_next_sector()
+	assert(SaveManager.current_sector == 3, "Sector after Atamansha must be 3")
+	assert(SaveManager.map_graph.size() > 0 and int(SaveManager.map_graph[SaveManager.map_graph.size() - 1]["floor"]) == 7, "Sector 3 DAG must be shortened to 7 floors")
+
+	var trub_arena_81: CombatArena = arena_81_packed.instantiate() as CombatArena
+	trub_arena_81.mid_battle_dialogue_enabled = false
+	trub_arena_81.setup_battle({"node_id": 813, "node_type": "BOSS"})
+	add_child(trub_arena_81)
+	await get_tree().process_frame
+	assert(trub_arena_81._enemies.size() == 1 and trub_arena_81._enemies[0].is_final_boss(), "Sector 3 BOSS without explicit boss_id must spawn Cyber-Trubadur Final Boss")
+	assert(trub_arena_81._enemies[0].data.enemy_id == &"boss_censor" and trub_arena_81._enemies[0].data.sprite_prefix == "boss_trubadur", "Sector 3 BOSS must be boss_censor with boss_trubadur visuals")
+	assert(trub_arena_81._enemies[0].final_boss_controller != null, "Sector 3 BOSS must have FinalBossController initialized")
+	assert(trub_arena_81._is_final_boss_battle(), "_is_final_boss_battle() must return true in Sector 3 BOSS")
+
+	# 37.5 Background battle freeze & Ensemble Finisher QTE reentrancy guard
+	trub_arena_81._begin_player_turn(0)
+	trub_arena_81._ensemble_finisher_active = true
+	var state_before_reentry: CombatFSM.State = trub_arena_81._fsm.current_state
+	trub_arena_81._on_qte_completed(1.0, "ТЕСТ", 5)
+	assert(trub_arena_81._fsm.current_state == state_before_reentry, "_on_qte_completed must be ignored while _ensemble_finisher_active is true")
+	trub_arena_81._ensemble_finisher_active = false
+
+	trub_arena_81._enemies[0].final_boss_controller.is_defeated = true
+	trub_arena_81._handle_victory()
+	assert(trub_arena_81._battle_ended, "_battle_ended must be true after _handle_victory()")
+	assert(not trub_arena_81._dodge_arena.visible and not trub_arena_81._qte.visible and not trub_arena_81._action_box.visible, "Dodge/QTE/Action UI must all stay hidden after victory")
+	trub_arena_81._on_qte_completed(1.0, "ТЕСТ", 5)
+	trub_arena_81._advance_turn()
+	trub_arena_81._on_dodge_finished(0)
+	assert(trub_arena_81._fsm.current_state == CombatFSM.State.VICTORY, "Turn loop must stay frozen in VICTORY state after battle ends")
+	assert(not trub_arena_81._dodge_arena.visible and not trub_arena_81._action_box.visible, "Background battle must never reopen action or dodge boxes after victory")
+	trub_arena_81.queue_free()
+	await get_tree().process_frame
+
+	# 37.6 EpilogueScene Act 2 -> Act 3 (Victory Stats after credits)
+	var ep_81: EpilogueScene = (load("res://src/epilogue/epilogue_scene.tscn") as PackedScene).instantiate() as EpilogueScene
+	ep_81.setup_epilogue({"act": 2, "source": "final_boss_victory", "victory_stats": SaveManager.last_victory_stats})
+	add_child(ep_81)
+	await get_tree().process_frame
+	assert(ep_81.get_current_act() == EpilogueScene.Act.CONCERT, "EpilogueScene must start in Act 2 CONCERT")
+	ep_81._credits_scroll_y = -459.0
+	ep_81._process(0.1)
+	await get_tree().process_frame
+	assert(ep_81.get_current_act() == EpilogueScene.Act.VICTORY_STATS, "Finishing credits must transition to Act 3 VICTORY_STATS")
+	assert(ep_81._act3_root.visible and not ep_81._act2_root.visible, "Act 3 root must be visible and Act 2 hidden")
+	assert(ep_81._stats_panel.position.y + ep_81._stats_panel.size.y <= 360.0, "Act 3 panel must fit strictly within 640x360")
+	assert(ep_81.get_victory_stats_text().contains("СТАТИСТИКА ЗАБЕГА"), "Act 3 must display run statistics after credits")
+	ep_81.queue_free()
+	await get_tree().process_frame
+
+	print("[37] Issue #81: Unified Story Loop, Cyber-Trubadur Visuals & Replay verified OK")
 
 	AudioManager.stop_music()
 	await get_tree().process_frame

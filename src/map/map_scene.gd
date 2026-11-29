@@ -34,10 +34,10 @@ const NODE_ICON_PATHS: Dictionary = {
 }
 
 const SECTOR_NAMES: Dictionary = {
-	1: "СЕКТОР 1: Тракт у Старой Мельницы (Отряд: Кот и Пёс)",
-	2: "СЕКТОР 2: Притон Разбойников (Отряд: Кот, Пёс и Осёл)",
-	3: "СЕКТОР 3: Вершина Бремен-4 (Квартет в сборе!)",
-	4: "СЕКТОР 4: Шпиль Худсовета Бремен-4 (Финал)"
+	1: "СЕКТОР 1: Жёлтый биом — Старая Мельница (Кот и Пёс)",
+	2: "СЕКТОР 2: Фиолетовый биом — Притон Разбойников (Кот, Пёс и Осёл)",
+	3: "СЕКТОР 3: Синий биом — Шпиль Бремен-4 (Финальный штурм квартета!)",
+	4: "СЕКТОР 3: Синий биом — Шпиль Бремен-4 (Финальный штурм квартета!)"
 }
 
 func _ready() -> void:
@@ -691,20 +691,12 @@ func _on_node_clicked(node_dict: Dictionary) -> void:
 				b_cut_title = "БОСС 2: ПОЯВЛЕНИЕ АТАМАНШИ РАЗБОЙНИКОВ"
 				boss_enemy_id = "boss_atamansha"
 			else:
-				if p_val >= int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET) or sec >= 4:
-					prelude_path = "res://data/dialogues/boss_prelude_sector3.dtl"
-					b_title = "ИЗБА НА ВЕРШИНЕ // ПИРАМИДА БРЕМЕНА В ОКНЕ"
-					b_btn = "ВЛОМИТЬСЯ В ОКНО (ФИНАЛЬНЫЙ БОЙ) ->"
-					b_photo = "res://assets/photos/6-1-fake-boss-apperiance.jpg"
-					b_cut_title = "ФИНАЛЬНЫЙ БОСС: ЗАСЛУЖЕННЫЕ ДЕЯТЕЛИ ЭСТРАДЫ"
-					boss_enemy_id = "boss_censor"
-				else:
-					prelude_path = "res://data/dialogues/boss_prelude_sector3.dtl"
-					b_title = "ВЕРШИНА БРЕМЕН-4 // СПУТНИК В ЭФИРЕ"
-					b_btn = "В БОЙ ЗА РЕТРАНСЛЯТОР ->"
-					b_photo = "res://assets/photos/4-1-sputnik-boss-apperiance.jpg"
-					b_cut_title = "БОСС 3: СПЯЩИЙ СПУТНИК ВЫШКИ БРЕМЕН-4"
-					boss_enemy_id = "boss_satellite"
+				prelude_path = "res://data/dialogues/boss_prelude_sector3.dtl"
+				b_title = "ШПИЛЬ БРЕМЕН-4 // КИБЕР-ТРУБАДУР"
+				b_btn = "НАЧАТЬ ФИНАЛЬНЫЙ БАТТЛ КВАРТЕТА ->"
+				b_photo = "res://assets/photos/5-1-trubadur-full.jpg"
+				b_cut_title = "ФИНАЛЬНЫЙ БОСС: КИБЕР-ТРУБАДУР"
+				boss_enemy_id = "boss_censor"
 
 			SaveManager.save_run()
 			var event_payload: Dictionary = {

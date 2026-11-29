@@ -226,6 +226,11 @@ static func get_enemy_eye_glow_specs(sprite_prefix: String) -> Array[Dictionary]
 				{"pos": Vector2(-8.0, 0.0), "color": Color(0.4, 0.98, 1.0, 0.74), "scale": Vector2(0.85, 0.85)},
 				{"pos": Vector2(8.0, 0.0), "color": Color(0.4, 0.98, 1.0, 0.74), "scale": Vector2(0.85, 0.85)}
 			]
+		"boss_trubadur":
+			return [
+				{"pos": Vector2(3.5, -15.5), "color": Color(1.0, 0.22, 0.25, 0.78), "scale": Vector2(0.65, 0.65)},
+				{"pos": Vector2(-5.5, -15.5), "color": Color(1.0, 0.38, 0.2, 0.55), "scale": Vector2(0.45, 0.45)}
+			]
 	return []
 
 
