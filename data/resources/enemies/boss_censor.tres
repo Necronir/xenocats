@@ -11,7 +11,7 @@
 [resource]
 script = ExtResource("3_enemy")
 enemy_id = &"boss_censor"
-enemy_name = "Главный Ревизор эфира // Худсовет Бремен-4"
+enemy_name = "Кибер-Трубадур // Главный Ревизор эфира"
 is_modular = true
 is_boss = true
 is_final_boss = true
@@ -25,6 +25,6 @@ legs_part = ExtResource("3_hna6p")
 skills = Array[ExtResource("2_skill")]([ExtResource("6_twuut"), ExtResource("7_tgd0o")])
 dodge_pattern_id = &"boss_satellite_interference"
 dodge_patterns = Array[StringName]([&"boss_satellite_orbital", &"boss_satellite_homing", &"boss_satellite_interference"])
-sprite_prefix = "boss_satellite"
+sprite_prefix = "boss_trubadur"
 scrap_reward = 350
 core_reward = 10

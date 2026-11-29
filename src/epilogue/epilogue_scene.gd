@@ -7,7 +7,8 @@ extends Control
 
 enum Act {
 	CABIN = 1,
-	CONCERT = 2
+	CONCERT = 2,
+	VICTORY_STATS = 3
 }
 
 var current_act: Act = Act.CABIN
@@ -50,6 +51,14 @@ var _beat_timer: float = 0.0
 var _pyro_timer: float = 0.0
 var _is_concert_active: bool = false
 var _skip_to_hub_btn: Button = null
+
+# --- Состояние Акта 3: Финальная статистика после титров ---
+var _act3_root: Control = null
+var _stats_panel: PanelContainer = null
+var _stats_title_label: Label = null
+var _stats_body_label: Label = null
+var _stats_hub_btn: Button = null
+var _victory_stats: Dictionary = {}
 
 const CABIN_LINES: Array[Dictionary] = [
 	{
@@ -154,9 +163,16 @@ const CABIN_LINES: Array[Dictionary] = [
 
 func setup_epilogue(payload: Dictionary) -> void:
 	_payload = payload
+	var passed_stats: Variant = _payload.get("victory_stats", {})
+	if passed_stats is Dictionary and not (passed_stats as Dictionary).is_empty():
+		_victory_stats = (passed_stats as Dictionary).duplicate(true)
+	elif not SaveManager.last_victory_stats.is_empty():
+		_victory_stats = SaveManager.last_victory_stats.duplicate(true)
 	if is_inside_tree():
 		var start_act_val: int = int(_payload.get("act", 1))
-		if start_act_val == 2:
+		if start_act_val == 3:
+			start_act_3_victory_stats()
+		elif start_act_val == 2:
 			start_act_2_concert()
 		else:
 			start_act_1_cabin()
@@ -165,10 +181,14 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	clip_contents = true
 	DataCatalog.ensure_loaded()
+	if _victory_stats.is_empty() and not SaveManager.last_victory_stats.is_empty():
+		_victory_stats = SaveManager.last_victory_stats.duplicate(true)
 	_build_ui_roots()
 
 	var start_act_val: int = int(_payload.get("act", 1))
-	if start_act_val == 2:
+	if start_act_val == 3:
+		start_act_3_victory_stats()
+	elif start_act_val == 2:
 		start_act_2_concert()
 	else:
 		start_act_1_cabin()
@@ -188,6 +208,14 @@ func _build_ui_roots() -> void:
 	_act2_root.visible = false
 	add_child(_act2_root)
 	_build_act2_ui()
+
+	# Корневой контейнер Акта 3: Финальная статистика
+	_act3_root = Control.new()
+	_act3_root.name = "Act3_VictoryStats"
+	_act3_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_act3_root.visible = false
+	add_child(_act3_root)
+	_build_act3_ui()
 
 # =============================================================================
 # АКТ 1: ИЗБА РАЗБОЙНИКОВ
@@ -303,6 +331,8 @@ func start_act_1_cabin() -> void:
 	current_act = Act.CABIN
 	_act1_root.visible = true
 	_act2_root.visible = false
+	if _act3_root != null:
+		_act3_root.visible = false
 	_is_concert_active = false
 	_line_cursor = 0
 	_lines = CABIN_LINES.duplicate(true)
@@ -497,14 +527,14 @@ func _build_act2_ui() -> void:
 
 	_build_credits_content()
 
-	# 5. Кнопка пропуска в Хаб
+	# 5. Кнопка перехода к итоговой статистике после титров
 	_skip_to_hub_btn = Button.new()
-	_skip_to_hub_btn.text = "В ЛАГЕРЬ БРОДЯГ (ХАБ) [SPACE / ESC] >>"
+	_skip_to_hub_btn.text = "К ИТОГАМ ПРОХОЖДЕНИЯ [SPACE / ESC] >>"
 	_skip_to_hub_btn.position = Vector2(390, 324)
 	_skip_to_hub_btn.size = Vector2(242, 28)
 	_skip_to_hub_btn.add_theme_font_size_override("font_size", 10)
 	UiTheme.apply_button(_skip_to_hub_btn, &"fusion", Color(1.0, 0.88, 0.35), true)
-	_skip_to_hub_btn.pressed.connect(_on_return_to_hub)
+	_skip_to_hub_btn.pressed.connect(start_act_3_victory_stats)
 	_act2_root.add_child(_skip_to_hub_btn)
 
 func _build_stage_lighting() -> void:
@@ -714,6 +744,8 @@ func start_act_2_concert() -> void:
 	current_act = Act.CONCERT
 	_act1_root.visible = false
 	_act2_root.visible = true
+	if _act3_root != null:
+		_act3_root.visible = false
 	_is_concert_active = true
 	_credits_scroll_y = 360.0
 	_credits_layer.position.y = _credits_scroll_y
@@ -740,10 +772,11 @@ func _process(delta: float) -> void:
 	_beat_timer += delta
 	_pyro_timer += delta
 
-	# 1. Анимация движения титров вверх
+	# 1. Анимация движения титров вверх и переход к итогам после окончания титров
 	_credits_scroll_y -= _credits_speed * delta
-	if _credits_scroll_y < -700.0:
-		_credits_scroll_y = 360.0
+	if _credits_scroll_y < -460.0:
+		start_act_3_victory_stats()
+		return
 	_credits_layer.position.y = _credits_scroll_y
 
 	# 2. Ритмичная пиротехника каждые 2.4 секунды
@@ -811,8 +844,155 @@ func _unhandled_input(event: InputEvent) -> void:
 			advance_cabin_dialogue()
 			get_viewport().set_input_as_handled()
 		elif current_act == Act.CONCERT:
+			start_act_3_victory_stats()
+			get_viewport().set_input_as_handled()
+		elif current_act == Act.VICTORY_STATS:
 			_on_return_to_hub()
 			get_viewport().set_input_as_handled()
+
+# =============================================================================
+# АКТ 3: ФИНАЛЬНАЯ СТАТИСТИКА ПОСЛЕ ТИТРОВ
+# =============================================================================
+
+func _build_act3_ui() -> void:
+	var bg: TextureRect = TextureRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.modulate = Color(0.28, 0.32, 0.45, 1.0)
+	if ResourceLoader.exists("res://assets/photos/7-final.jpg"):
+		bg.texture = load("res://assets/photos/7-final.jpg") as Texture2D
+	_act3_root.add_child(bg)
+
+	_stats_panel = PanelContainer.new()
+	_stats_panel.name = "VictoryStatsPanel"
+	_stats_panel.position = Vector2(36, 18)
+	_stats_panel.size = Vector2(568, 324)
+	_stats_panel.clip_contents = true
+	UiTheme.apply_panel(_stats_panel, &"PanelAccent")
+	_act3_root.add_child(_stats_panel)
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 8)
+	_stats_panel.add_child(root_vbox)
+
+	_stats_title_label = Label.new()
+	_stats_title_label.text = "★ ПОБЕДА! ЭФИР «БРЕМЕН-4» ОСВОБОЖДЁН! ★"
+	_stats_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stats_title_label.add_theme_font_size_override("font_size", 10)
+	_stats_title_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	root_vbox.add_child(_stats_title_label)
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(cols)
+
+	var left_col: VBoxContainer = VBoxContainer.new()
+	left_col.custom_minimum_size = Vector2(200, 0)
+	left_col.add_theme_constant_override("separation", 6)
+	cols.add_child(left_col)
+
+	var art_panel: PanelContainer = PanelContainer.new()
+	art_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UiTheme.apply_panel(art_panel, &"PanelInset")
+	left_col.add_child(art_panel)
+
+	var art_rect: TextureRect = TextureRect.new()
+	art_rect.custom_minimum_size = Vector2(192, 108)
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if ResourceLoader.exists("res://assets/photos/5-4-trubadur-win.jpg"):
+		art_rect.texture = load("res://assets/photos/5-4-trubadur-win.jpg") as Texture2D
+	art_panel.add_child(art_rect)
+
+	var rewards_lbl: Label = Label.new()
+	rewards_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rewards_lbl.add_theme_font_size_override("font_size", 10)
+	rewards_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
+	rewards_lbl.text = (
+		"=== НАГРАДЫ ЗА ФИНАЛ ===\n"
+		+ "★ Кассета «Bremen Triumph»\n"
+		+ "★ Режим New Game+ открыт!\n"
+		+ "★ Концертный зал освобождён!"
+	)
+	left_col.add_child(rewards_lbl)
+
+	var right_panel: PanelContainer = PanelContainer.new()
+	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_panel.clip_contents = true
+	UiTheme.apply_panel(right_panel, &"PanelInset")
+	cols.add_child(right_panel)
+
+	_stats_body_label = Label.new()
+	_stats_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stats_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stats_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_body_label.add_theme_font_size_override("font_size", 10)
+	_stats_body_label.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
+	right_panel.add_child(_stats_body_label)
+
+	_stats_hub_btn = Button.new()
+	_stats_hub_btn.text = "В ЛАГЕРЬ БРОДЯГ (ХАБ) [SPACE / ENTER] ->"
+	_stats_hub_btn.custom_minimum_size = Vector2(280, 28)
+	_stats_hub_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_stats_hub_btn.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(_stats_hub_btn, &"fusion", Color(0.45, 1.0, 0.58), true)
+	_stats_hub_btn.pressed.connect(_on_return_to_hub)
+	root_vbox.add_child(_stats_hub_btn)
+
+func start_act_3_victory_stats() -> void:
+	current_act = Act.VICTORY_STATS
+	_is_concert_active = false
+	if _act1_root != null:
+		_act1_root.visible = false
+	if _act2_root != null:
+		_act2_root.visible = false
+	if _act3_root != null:
+		_act3_root.visible = true
+
+	if _victory_stats.is_empty():
+		if not SaveManager.last_victory_stats.is_empty():
+			_victory_stats = SaveManager.last_victory_stats.duplicate(true)
+		else:
+			_victory_stats = {
+				"formatted_time": SaveManager.get_formatted_run_time(),
+				"enemies_defeated": SaveManager.run_enemies_defeated,
+				"total_salvaged_parts": SaveManager.get_salvaged_parts_count(),
+				"intact_party_parts": SaveManager.get_intact_party_parts_count(),
+				"spare_parts_count": SaveManager.spare_parts_inventory.size(),
+				"run_scrap_earned": SaveManager.run_scrap_earned,
+				"run_cores_earned": SaveManager.run_cores_earned,
+				"bonus_titanium_scrap": SaveManager.VICTORY_BONUS_SCRAP,
+				"bonus_ai_cores": SaveManager.VICTORY_BONUS_CORES,
+				"successful_evacuations": maxi(1, SaveManager.successful_evacuations),
+				"ng_cycle": SaveManager.ng_cycle
+			}
+
+	var ng_val: int = int(_victory_stats.get("ng_cycle", SaveManager.ng_cycle))
+	var ng_str: String = "Обычный (Цикл 0)" if ng_val <= 0 else ("NG+ Цикл " + str(ng_val))
+	if _stats_body_label != null:
+		_stats_body_label.text = (
+			"=== СТАТИСТИКА ЗАБЕГА ===\n"
+			+ "• Потраченное время: " + String(_victory_stats.get("formatted_time", "00:01")) + "\n"
+			+ "• Побеждено врагов: " + str(int(_victory_stats.get("enemies_defeated", 0))) + "\n"
+			+ "• Спасенные детали: " + str(int(_victory_stats.get("total_salvaged_parts", 0)))
+			+ " (в строю: " + str(int(_victory_stats.get("intact_party_parts", 0)))
+			+ ", в трюме: " + str(int(_victory_stats.get("spare_parts_count", 0))) + ")\n"
+			+ "• Заработанные ресурсы: +" + str(int(_victory_stats.get("run_scrap_earned", 0)))
+			+ " Лома | +" + str(int(_victory_stats.get("run_cores_earned", 0))) + " Ядер ИИ\n"
+			+ "• Мета-бонус эвакуации: +" + str(int(_victory_stats.get("bonus_titanium_scrap", SaveManager.VICTORY_BONUS_SCRAP)))
+			+ " Титанового сплава, +" + str(int(_victory_stats.get("bonus_ai_cores", SaveManager.VICTORY_BONUS_CORES))) + " Ядер ИИ\n"
+			+ "• Успешных эвакуаций: " + str(int(_victory_stats.get("successful_evacuations", 1))) + "\n"
+			+ "• Текущий цикл сложности: " + ng_str
+		)
+	if _stats_hub_btn != null and is_inside_tree():
+		_stats_hub_btn.grab_focus()
+
+func get_victory_stats_text() -> String:
+	return _stats_body_label.text if _stats_body_label != null else ""
 
 func _on_return_to_hub() -> void:
 	AudioManager.play_sfx("ui_click")

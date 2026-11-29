@@ -83,6 +83,8 @@ var _sprite_bounds_cache: Dictionary = {}
 var mid_battle_dialogue_enabled: bool = true
 var _mid_battle_dialogue: MidBattleDialogueOverlay = null
 var _force_headless_mid_battle_dialogue: bool = false
+var _battle_ended: bool = false
+var _ensemble_finisher_active: bool = false
 signal mid_battle_dialogue_started(timeline: String)
 signal mid_battle_dialogue_completed(timeline: String)
 
@@ -330,16 +332,18 @@ func _build_visual_hierarchy() -> void:
 	add_child(_dodge_arena)
 
 	# 8. Оверлей завершения боя (Победа / Поражение)
-	_end_overlay = _make_styled_panel(Rect2(140, 76, 360, 170), &"PanelAccent")
+	_end_overlay = _make_styled_panel(Rect2(140, 86, 360, 178), &"PanelAccent")
+	_end_overlay.z_index = 40
+	_end_overlay.clip_contents = true
 	_end_overlay.visible = false
 	add_child(_end_overlay)
 	var end_vbox: VBoxContainer = VBoxContainer.new()
 	end_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_vbox.add_theme_constant_override("separation", 8)
+	end_vbox.add_theme_constant_override("separation", 5)
 	_end_overlay.add_child(end_vbox)
 
 	_end_art_rect = TextureRect.new()
-	_end_art_rect.custom_minimum_size = Vector2(256, 144)
+	_end_art_rect.custom_minimum_size = Vector2(192, 108)
 	_end_art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_end_art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_end_art_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -378,6 +382,8 @@ func _make_styled_panel(rect: Rect2, variation: StringName = &"") -> PanelContai
 	return p
 
 func _init_combat_entities() -> void:
+	_battle_ended = false
+	_ensemble_finisher_active = false
 	_fsm.transition_to(CombatFSM.State.BATTLE_INIT)
 	if SaveManager.party.is_empty():
 		SaveManager.start_new_run()
@@ -405,9 +411,9 @@ func _init_combat_entities() -> void:
 	if node_type == "BOSS":
 		var p_val: int = int(SaveManager.story_progression.current_phase) if SaveManager.story_progression != null else -1
 		var th: String = MapGenerator.get_sector_theme(SaveManager.current_sector, p_val)
-		if sec >= 4 or String(_battle_payload.get("boss_id", "")) == "boss_censor":
-			if sec >= 4 and not _battle_payload.has("boss_id"):
-				# Прямой прыжок через DevMenu к Боссу 4: гарантируем полный квартет и тиры слияний
+		if String(_battle_payload.get("boss_id", "")) == "boss_censor" or (sec >= 3 and p_val != int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT) and String(_battle_payload.get("boss_id", "")) == ""):
+			if sec >= 3:
+				# Гарантируем полный квартет и тиры слияний для 4-фазного боя с Кибер-Трубадуром
 				for req_id: String in ["HOUND", "MULE", "COCK"]:
 					if not SaveManager.has_party_member(req_id):
 						SaveManager.recruit_cat(req_id)
@@ -504,8 +510,13 @@ func _is_boss_battle() -> bool:
 func _is_final_boss_battle() -> bool:
 	if not _is_boss_battle():
 		return false
-	if SaveManager.current_sector >= 4 and String(_battle_payload.get("node_type", "")) == "BOSS":
-		return true
+	var b_id: String = String(_battle_payload.get("boss_id", ""))
+	if b_id == "boss_satellite":
+		return false
+	if SaveManager.current_sector >= 3 and String(_battle_payload.get("node_type", "")) == "BOSS":
+		var p_val: int = int(SaveManager.story_progression.current_phase) if SaveManager.story_progression != null else -1
+		if p_val != int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT):
+			return true
 	for en: EnemyInstance in _enemies:
 		if en != null and en.is_final_boss():
 			return true
@@ -792,7 +803,6 @@ func _update_rig_idle_animations() -> void:
 				and (
 					en.data.sprite_prefix == "boss_satellite"
 					or en.data.enemy_id == &"boss_satellite"
-					or en.data.enemy_id == &"boss_censor"
 				)
 			)
 			var float_amp: float = 4.8 if is_sat else 2.6
@@ -1761,7 +1771,7 @@ func _spawn_enemy_rigs() -> void:
 		var e_shadow_alpha: float = 0.62
 		if en.data != null and en.data.is_boss:
 			e_idle_style = &"boss_levitate"
-			e_shadow_pos = Vector2(0, 39 if (en_prefix == "boss_satellite" or en.data.enemy_id == &"boss_censor") else 36)
+			e_shadow_pos = Vector2(0, 39 if en_prefix == "boss_satellite" else 36)
 			e_shadow_scale = Vector2(1.85, 1.25)
 			e_shadow_alpha = 0.66
 		elif en.is_modular():
@@ -2513,6 +2523,8 @@ func _update_turn_order_header() -> void:
 	_top_bar_label.text = "РАУНД " + str(_round_number) + ng_prefix + " | Очередь: " + " -> ".join(names)
 
 func _advance_turn() -> void:
+	if _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	if _check_battle_end():
 		return
 
@@ -2554,7 +2566,7 @@ func _advance_turn() -> void:
 				_log_label.text = cat.display_name + " перегружен (Оглушение) и пропускает ход!"
 				_refresh_hud()
 				await get_tree().create_timer(0.6, false).timeout
-				if not is_inside_tree():
+				if not is_inside_tree() or _battle_ended:
 					return
 				continue
 			_begin_player_turn(idx)
@@ -2588,7 +2600,7 @@ func _advance_turn() -> void:
 				_log_label.text = en.data.enemy_name + " оглушён звуковой волной и пропускает ход!"
 				_refresh_hud()
 				await get_tree().create_timer(0.6, false).timeout
-				if not is_inside_tree():
+				if not is_inside_tree() or _battle_ended:
 					return
 				continue
 			_begin_enemy_turn(idx)
@@ -2600,6 +2612,8 @@ func _advance_turn() -> void:
 # --- Ход игрока ---
 
 func _begin_player_turn(cat_index: int) -> void:
+	if _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	_active_cat_index = cat_index
 	_highlighted_enemy_index = -1
 	_highlighted_part_slot = -1
@@ -3530,6 +3544,8 @@ func _start_player_qte() -> void:
 	_qte.start_qte(_selected_skill.skill_name)
 
 func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int) -> void:
+	if _ensemble_finisher_active or _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	_last_qte_mult = multiplier
 	_fsm.transition_to(CombatFSM.State.RESOLVE_PLAYER_DAMAGE)
 
@@ -3632,9 +3648,9 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				_log_label.text = " | ".join(log_parts)
 				_refresh_hud()
 				await get_tree().create_timer(1.2, false).timeout
-				if not is_inside_tree():
+				if not is_inside_tree() or _battle_ended:
 					return
-				if SaveManager.story_progression != null:
+				if SaveManager.story_progression != null and int(SaveManager.story_progression.current_phase) < int(new_phase_aoe):
 					SaveManager.set_story_phase(new_phase_aoe)
 				SaveManager.delete_run_save()
 				EventBus.request_scene_change.emit(&"HUB", {
@@ -3696,7 +3712,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 			_log_label.text = "ФИНАЛЬНЫЙ АККОРД! ВЫПОЛНИТЕ РИТМ-ДОБИВАНИЕ ВСЕМ АНСАМБЛЕМ!"
 			_trigger_screenshake(10.0, 0.4)
 			await get_tree().create_timer(0.4, false).timeout
-			if not is_inside_tree():
+			if not is_inside_tree() or _battle_ended:
 				return
 			await _start_ensemble_finisher(finisher_target)
 			return
@@ -3746,9 +3762,9 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				_log_label.text = " | ".join(log_parts)
 				_refresh_hud()
 				await get_tree().create_timer(1.2, false).timeout
-				if not is_inside_tree():
+				if not is_inside_tree() or _battle_ended:
 					return
-				if SaveManager.story_progression != null:
+				if SaveManager.story_progression != null and int(SaveManager.story_progression.current_phase) < int(new_phase):
 					SaveManager.set_story_phase(new_phase)
 				SaveManager.delete_run_save()
 				EventBus.request_scene_change.emit(&"HUB", {
@@ -3837,7 +3853,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				_log_label.text = "ФИНАЛЬНЫЙ АККОРД! ВЫПОЛНИТЕ РИТМ-ДОБИВАНИЕ ВСЕМ АНСАМБЛЕМ!"
 				_trigger_screenshake(10.0, 0.4)
 				await get_tree().create_timer(0.4, false).timeout
-				if not is_inside_tree():
+				if not is_inside_tree() or _battle_ended:
 					return
 				await _start_ensemble_finisher(target_en)
 				return
@@ -3853,7 +3869,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 			_pyramid_action_used = true
 
 	await get_tree().create_timer(0.65, false).timeout
-	if not is_inside_tree():
+	if not is_inside_tree() or _battle_ended:
 		return
 	_advance_turn()
 
@@ -3872,6 +3888,8 @@ func _apply_skill_status_to_enemy(en: EnemyInstance, sk: SkillData, mult: float)
 # --- Ход врага и мини-игра уворота DodgeArena ---
 
 func _begin_enemy_turn(enemy_index: int) -> void:
+	if _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	_active_enemy_index = enemy_index
 	_fsm.transition_to(CombatFSM.State.ENEMY_AI_SELECT)
 	_action_box.visible = false
@@ -3927,10 +3945,10 @@ func _begin_enemy_turn(enemy_index: int) -> void:
 	_refresh_hud()
 
 	await get_tree().create_timer(0.55, false).timeout
-	if not is_inside_tree():
+	if not is_inside_tree() or _battle_ended:
 		return
 	await TutorialOverlay.show_if_needed(self, &"dodge_segments")
-	if not is_inside_tree():
+	if not is_inside_tree() or _battle_ended:
 		return
 	_fsm.transition_to(CombatFSM.State.SPAWN_DODGE_BOX)
 	_fsm.transition_to(CombatFSM.State.DODGE_REALTIME_MINIGAME)
@@ -3998,6 +4016,8 @@ func _pick_target_cat_index() -> int:
 	return 0
 
 func _on_dodge_part_hit(slot: PartData.PartSlot, raw_damage: int) -> void:
+	if _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	# Если удар приходится по участнику активного слияния (или тотему с провокацией) — маршрутизируем в общий пул (Issue #9 / #29)
 	var hit_defender: CatMechInstance = _party[_defending_cat_index] if (_defending_cat_index >= 0 and _defending_cat_index < _party.size()) else null
 	var route_to_totem: bool = _pyramid_active and (
@@ -4066,6 +4086,8 @@ func _on_dodge_part_hit(slot: PartData.PartSlot, raw_damage: int) -> void:
 		_dodge_arena.call_deferred("force_finish")
 
 func _on_dodge_finished(total_hits: int) -> void:
+	if _battle_ended or _fsm.current_state == CombatFSM.State.VICTORY or _fsm.current_state == CombatFSM.State.DEFEAT:
+		return
 	_fsm.transition_to(CombatFSM.State.RESOLVE_PART_DAMAGE)
 	if total_hits == 0:
 		if not _pyramid_active and _pyramid_overheat_rounds <= 0:
@@ -4075,7 +4097,7 @@ func _on_dodge_finished(total_hits: int) -> void:
 			_log_label.text = "ИДЕАЛЬНОЕ УКЛОНЕНИЕ! Ни один снаряд не задел кота!"
 	_refresh_hud()
 	await get_tree().create_timer(0.45, false).timeout
-	if not is_inside_tree():
+	if not is_inside_tree() or _battle_ended:
 		return
 	_advance_turn()
 
@@ -4110,6 +4132,18 @@ func _check_battle_end() -> bool:
 	return false
 
 func _handle_victory() -> void:
+	if _battle_ended:
+		return
+	_battle_ended = true
+	_ensemble_finisher_active = false
+	if _qte != null:
+		_qte.cancel_qte()
+	if _dodge_arena != null:
+		_dodge_arena.cancel_dodge()
+	if _dev_win_btn != null:
+		_dev_win_btn.disabled = true
+	if _dev_boss_btn != null:
+		_dev_boss_btn.disabled = true
 	complete_fusion_docking_immediately(false)
 	if _pyramid_active:
 		_deactivate_bremen_pyramid()
@@ -4157,6 +4191,10 @@ func _handle_victory() -> void:
 	EventBus.battle_finished.emit(true, total_scrap, total_cores, dropped_part_name)
 
 	_end_overlay.visible = true
+	_end_overlay.position = Vector2(140, 86)
+	_end_overlay.size = Vector2(360, 178)
+	if _end_art_rect != null:
+		_end_art_rect.visible = false
 	_epilogue_btn.visible = false
 	call_deferred("_focus_end_overlay_btn")
 	for conn: Dictionary in _end_btn.pressed.get_connections():
@@ -4176,46 +4214,75 @@ func _handle_victory() -> void:
 		if enemy_boss_id_pre == "":
 			enemy_boss_id_pre = String(_battle_payload.get("boss_id", ""))
 
-		if enemy_boss_id_pre != "boss_censor" and (SaveManager.current_sector >= 3 or current_sec >= 3 or _is_final_boss_battle()):
+		if enemy_boss_id_pre == "boss_censor" or _is_final_boss_battle():
+			SaveManager.handle_biome_boss_defeat("BLUE", "boss_censor")
 			var victory_stats: Dictionary = SaveManager.complete_run_victory()
-			_end_overlay.position = Vector2(60, 26)
-			_end_overlay.size = Vector2(520, 298)
+			_party = SaveManager.party
+			_refresh_hud()
+			AudioManager.sync_music_to_party(_party)
+
+			_end_overlay.position = Vector2(110, 44)
+			_end_overlay.size = Vector2(420, 260)
 			if _end_art_rect != null and ResourceLoader.exists("res://assets/photos/5-4-trubadur-win.jpg"):
+				_end_art_rect.custom_minimum_size = Vector2(192, 108)
 				_end_art_rect.texture = ResourceLoader.load("res://assets/photos/5-4-trubadur-win.jpg") as Texture2D
 				_end_art_rect.visible = true
-			_end_title.text = "СИГНАЛ SOS БРЕМЕН-4 ПЕРЕДАН В ОТКРЫТЫЙ КОСМОС!"
+			_end_title.text = "КИБЕР-ТРУБАДУР ПОВЕРЖЕН! ЭФИР БРЕМЕН-4 СВОБОДЕН!"
 			_end_title.add_theme_font_size_override("font_size", 10)
 			_end_title.add_theme_color_override("font_color", Color(0.3, 1.0, 0.55))
 			_end_desc.add_theme_font_size_override("font_size", 10)
 			_end_desc.text = (
-				"Надзиратель «Спящий спутник» повержен! Аварийный маяк «Бремен-4» вещает в глубокий космос!\n\n"
-				+ "=== СТАТИСТИКА ЗАБЕГА ===\n"
-				+ "• Потраченное время: " + String(victory_stats["formatted_time"]) + "\n"
-				+ "• Побеждено врагов: " + str(victory_stats["enemies_defeated"]) + "\n"
-				+ "• Спасенные детали: " + str(victory_stats["total_salvaged_parts"])
-				+ " (в строю: " + str(victory_stats["intact_party_parts"])
-				+ ", в трюме: " + str(victory_stats["spare_parts_count"]) + ")\n"
-				+ "• Заработанные ресурсы: +" + str(victory_stats["run_scrap_earned"]) + " Лома | +"
-				+ str(victory_stats["run_cores_earned"]) + " Ядер ИИ\n"
-				+ "• Мета-бонус эвакуации: +" + str(victory_stats["bonus_titanium_scrap"]) + " Титанового сплава, +"
-				+ str(victory_stats["bonus_ai_cores"]) + " Ядер ИИ\n"
-				+ "• Успешных эвакуаций: " + str(victory_stats["successful_evacuations"]) + "\n"
-				+ "• Текущий цикл сложности: " + ("Обычный (Цикл 0)" if SaveManager.ng_cycle == 0 else ("NG+ Цикл " + str(SaveManager.ng_cycle)))
+				"Все 4 генератора цензуры разрушены! Живой рок квартета освободил Бремен-4!\n"
+				+ "Подробная статистика прохождения ждёт после финального концерта и титров."
 			)
 			_epilogue_btn.visible = true
-			_epilogue_btn.text = "СЮЖЕТНЫЙ ЭПИЛОГ: ИЗБА И РОК-КОНЦЕРТ ->"
+			_epilogue_btn.text = "ФИНАЛ: ПАДЕНИЕ ТРУБАДУРА, ИЗБА И РОК-КОНЦЕРТ ->"
 			_epilogue_btn.pressed.connect(func() -> void:
-				EventBus.request_scene_change.emit(&"VIDEO", {
+				var concert_payload: Dictionary = {
+					"act": 2,
+					"source": "final_boss_victory",
+					"victory_stats": victory_stats
+				}
+				var epilogue_cutscene_payload: Dictionary = {
+					"image_path": "res://assets/photos/7-final.jpg",
+					"title": "ВЕЛИКИЙ ПОБЕДНЫЙ РОК-КОНЦЕРТ",
+					"story_stage": 4,
+					"action_on_complete": "finish_run",
+					"next_scene": &"EPILOGUE",
+					"next_payload": concert_payload
+				}
+				var cabin_dialogue_payload: Dictionary = {
+					"timeline": "res://data/dialogues/boss_postlude_sector3.dtl",
+					"timeline_name": "boss_postlude_sector3",
+					"title": "ИЗБА РАЗБОЙНИКОВ: БЕГСТВО ПОПСЫ",
+					"continue_text": "ВЫЙТИ НА СЦЕНУ БРЕМЕН-4 ->",
+					"next_scene": &"VIDEO",
+					"next_payload": epilogue_cutscene_payload
+				}
+				var cabin_cutscene_payload: Dictionary = {
+					"image_path": "res://assets/photos/6-1-fake-boss-apperiance.jpg",
+					"title": "ИЗБА РАЗБОЙНИКОВ // ЗОЛОТОЙ АВТОТЮН",
+					"next_scene": &"EVENT",
+					"next_payload": cabin_dialogue_payload
+				}
+				var quartet_win_video_payload: Dictionary = {
 					"video_path": "res://assets/videos/5-4-tubadur-win.ogv",
 					"image_path": "res://assets/photos/5-4-trubadur-win.jpg",
 					"title": "ТРУБАДУР ПОВЕРЖЕН // ПОБЕДА КВАРТЕТА",
-					"subtitle": "Путь к лесной избе открыт...",
-					"next_scene": &"EPILOGUE",
-					"next_payload": {
-						"act": 1,
-						"source": "final_boss_victory"
-					}
-				})
+					"subtitle": "Четыре генератора синхронизированы. Падение дирижёра...",
+					"story_stage": 4,
+					"next_scene": &"VIDEO",
+					"next_payload": cabin_cutscene_payload
+				}
+				var trubadur_quartet_payload: Dictionary = {
+					"timeline": "res://data/dialogues/boss_postlude_trubadur_quartet.dtl",
+					"timeline_name": "boss_postlude_trubadur_quartet",
+					"title": "СОКРУШЕНИЕ 4 ГЕНЕРАТОРОВ // ТРУБАДУР ПОВЕРЖЕН",
+					"continue_text": "В ИЗБУ РАДИОРУБКИ ->",
+					"next_scene": &"VIDEO",
+					"next_payload": quartet_win_video_payload
+				}
+				EventBus.request_scene_change.emit(&"EVENT", trubadur_quartet_payload)
 			)
 			_end_btn.text = "В ЛАГЕРЬ БРОДЯГ (ХАБ)"
 			_end_btn.pressed.connect(func() -> void:
@@ -4235,6 +4302,8 @@ func _handle_victory() -> void:
 			if enemy_boss_id == "":
 				enemy_boss_id = String(_battle_payload.get("boss_id", ""))
 
+			var had_cock_before: bool = SaveManager.has_party_member("COCK")
+
 			# Trigger companion rescue pipeline (Issue #31 / ADR-002)
 			var rescue_res: Dictionary = SaveManager.handle_biome_boss_defeat(biome_theme, enemy_boss_id)
 			_party = SaveManager.party
@@ -4247,35 +4316,23 @@ func _handle_victory() -> void:
 			var photo_path: String = String(rescue_res.get("photo_path", ""))
 			var post_title: String = String(rescue_res.get("post_title", "СЕКТОР ЗАЧИЩЕН"))
 
-			var battle_party_size: int = _party.size()
-			var has_cock: bool = false
-			var has_mule: bool = false
-			var has_hound: bool = false
-			for c: CatMechInstance in _party:
-				if c != null:
-					if c.cat_id == &"COCK": has_cock = true
-					if c.cat_id == &"MULE": has_mule = true
-					if c.cat_id == &"HOUND": has_hound = true
-
 			if enemy_boss_id == "boss_satellite" or cid == "HOUND":
-				if has_cock or battle_party_size >= 4:
-					_end_title.text = "СПУТНИК ПОВЕРЖЕН! ФИНАЛЬНЫЙ ШТУРМ КВАРТЕТА!"
-					_end_btn.text = "СОКРУШИТЬ 4 СТАНЦИИ ТРУБАДУРА ->"
-				elif has_mule:
-					_end_title.text = "СПУТНИК ПОВЕРЖЕН! ШТУРМ ВЫШКИ ТРИО!"
-					_end_btn.text = "ШТУРМОВАТЬ СТАНЦИИ ТРУБАДУРА ->"
-				else:
-					_end_title.text = "СПУТНИК ПОВЕРЖЕН! ПОЯВЛЕНИЕ КИБЕР-ТРУБАДУРА!"
-					_end_btn.text = "УЗНАТЬ, КТО ВЫШЕЛ ИЗ ТЕНИ ->"
+				_end_title.text = "СПУТНИК ПОВЕРЖЕН! ПОЯВЛЕНИЕ КИБЕР-ТРУБАДУРА!"
+				_end_btn.text = "УЗНАТЬ, КТО ВЫШЕЛ ИЗ ТЕНИ ->"
 			elif enemy_boss_id == "boss_press" or cid == "MULE":
-				_end_title.text = "ХОЗЯИН МЕЛЬНИЦЫ ПОВЕРЖЕН! ОСЁЛ M.U.L.E. СПАСЁН!"
-				_end_btn.text = "СПАСТИ ОСЛА M.U.L.E. ->"
+				_end_title.text = (
+					"ХОЗЯИН МЕЛЬНИЦЫ ПОВЕРЖЕН! СЕКТОР 1 ЗАЧИЩЕН!"
+					if had_cock_before
+					else "ХОЗЯИН МЕЛЬНИЦЫ ПОВЕРЖЕН! ОСЁЛ M.U.L.E. СПАСЁН!"
+				)
+				_end_btn.text = "В СЕКТОР 2 ->" if had_cock_before else "СПАСТИ ОСЛА M.U.L.E. ->"
 			elif enemy_boss_id == "boss_atamansha" or cid == "COCK":
-				_end_title.text = "АТАМАНША ПОВЕРЖЕНА! ПЕТУХ C.O.C.K. СПАСЁН!"
-				_end_btn.text = "СПАСТИ ПЕТУХА C.O.C.K. ->"
-			elif enemy_boss_id == "boss_censor":
-				_end_title.text = "ЦЕНЗОР СВЕРГНУТ! ПИРАМИДА БРЕМЕНА СВОБОДНА!"
-				_end_btn.text = "ФИНАЛЬНЫЙ ТРИУМФ ->"
+				_end_title.text = (
+					"АТАМАНША ПОВЕРЖЕНА! ПУТЬ К ШПИЛЮ ОТКРЫТ!"
+					if had_cock_before
+					else "АТАМАНША ПОВЕРЖЕНА! ПЕТУХ C.O.C.K. СПАСЁН!"
+				)
+				_end_btn.text = "В СЕКТОР 3: ШПИЛЬ БРЕМЕН-4 ->" if had_cock_before else "СПАСТИ ПЕТУХА C.O.C.K. ->"
 			else:
 				_end_title.text = "БОСС БИОМА ПОВЕРЖЕН!"
 				_end_btn.text = "СЮЖЕТ: ИТОГ БОЯ ->"
@@ -4291,170 +4348,104 @@ func _handle_victory() -> void:
 
 			_end_btn.pressed.connect(func() -> void:
 				if enemy_boss_id == "boss_satellite" or cid == "HOUND":
-					if has_cock or battle_party_size >= 4:
-						# 3.3 Cycle 2: Full Quartet destroys all 4 stations -> Trubadur defeated -> Cabin & Rock Concert!
-						var concert_payload: Dictionary = {
-							"act": 2,
-							"source": "final_boss_victory"
-						}
-						var epilogue_cutscene_payload: Dictionary = {
-							"image_path": "res://assets/photos/7-final.jpg",
-							"title": "ВЕЛИКИЙ ПОБЕДНЫЙ РОК-КОНЦЕРТ",
-							"story_stage": 4,
-							"action_on_complete": "finish_run",
-							"next_scene": &"EPILOGUE",
-							"next_payload": concert_payload
-						}
-						var cabin_dialogue_payload: Dictionary = {
-							"timeline": "res://data/dialogues/boss_postlude_sector3.dtl",
-							"timeline_name": "boss_postlude_sector3",
-							"title": "ИЗБА РАЗБОЙНИКОВ: БЕГСТВО ПОПСЫ",
-							"continue_text": "ВЫЙТИ НА СЦЕНУ БРЕМЕН-4 ->",
-							"next_scene": &"VIDEO",
-							"next_payload": epilogue_cutscene_payload
-						}
-						var cabin_cutscene_payload: Dictionary = {
-							"image_path": "res://assets/photos/6-1-fake-boss-apperiance.jpg",
-							"title": "ИЗБА РАЗБОЙНИКОВ // ЗОЛОТОЙ АВТОТЮН",
-							"next_scene": &"EVENT",
-							"next_payload": cabin_dialogue_payload
-						}
-						var quartet_win_video_payload: Dictionary = {
-							"video_path": "res://assets/videos/5-4-tubadur-win.ogv",
-							"image_path": "res://assets/photos/5-4-trubadur-win.jpg",
-							"title": "ТРУБАДУР ПОВЕРЖЕН // ПОБЕДА КВАРТЕТА",
-							"subtitle": "Четыре генератора синхронизированы. Падение дирижёра...",
-							"story_stage": 4,
-							"next_scene": &"VIDEO",
-							"next_payload": cabin_cutscene_payload
-						}
-						var trubadur_quartet_payload: Dictionary = {
-							"timeline": "res://data/dialogues/boss_postlude_trubadur_quartet.dtl",
-							"timeline_name": "boss_postlude_trubadur_quartet",
-							"title": "СОКРУШЕНИЕ 4 СТАНЦИЙ // ТРУБАДУР ПОВЕРЖЕН",
-							"continue_text": "В ИЗБУ РАДИОРУБКИ ->",
-							"next_scene": &"VIDEO",
-							"next_payload": quartet_win_video_payload
-						}
-						EventBus.request_scene_change.emit(&"VIDEO", {
-							"image_path": "res://assets/photos/5-1-trubadur-full.jpg",
-							"title": "ФИНАЛЬНЫЙ ШТУРМ: БРЕМЕНСКИЙ КВАРТЕТ",
-							"story_stage": 4,
-							"next_scene": &"EVENT",
-							"next_payload": trubadur_quartet_payload
-						})
-						return
-
-					elif has_mule:
-						# 3.2 Cycle 1: Trio breaks 3 stations -> Purple station ejects them -> wake up, go to Sector 2
-						var trio_dialogue_payload: Dictionary = {
-							"timeline": "res://data/dialogues/story_intro_trio.dtl",
-							"timeline_name": "story_intro_trio",
-							"next_scene": &"MAP",
-							"next_payload": {},
-							"title": "В ПОИСКАХ КЛАВИШНИКА: ПРИТОН АТАМАНШИ",
-							"continue_text": "В ПРИТОН АТАМАНШИ (СЕКТОР 2) ->",
-							"action_on_complete": "advance_sector"
-						}
-						var trio_cutscene_payload: Dictionary = {
-							"video_path": "res://assets/videos/2-4-trubadur-win.ogv",
-							"image_path": "res://assets/photos/2-1-cat-and-hound-together.jpg",
-							"title": "ОЧНУТЬСЯ НА СВАЛКЕ // В ПОИСКАХ ПЕТУХА",
-							"story_stage": 2,
-							"next_scene": &"EVENT",
-							"next_payload": trio_dialogue_payload
-						}
-						var trubadur_trio_payload: Dictionary = {
-							"timeline": "res://data/dialogues/boss_postlude_trubadur_trio.dtl",
-							"timeline_name": "boss_postlude_trubadur_trio",
-							"title": "ШТУРМ ВЫШКИ: ТРИ СТАНЦИИ РАЗБИТЫ",
-							"continue_text": "ОЧНУТЬСЯ НА СВАЛКЕ ->",
-							"next_scene": &"VIDEO",
-							"next_payload": trio_cutscene_payload
-						}
-						EventBus.request_scene_change.emit(&"VIDEO", {
-							"image_path": "res://assets/photos/5-1-trubadur-full.jpg",
-							"title": "ВЛАДЫКА БАШНИ: ШТУРМ ТРИО",
-							"story_stage": 3,
-							"next_scene": &"EVENT",
-							"next_payload": trubadur_trio_payload
-						})
-						return
-
-					else:
-						# 3.1 Cycle 0: Solo Felix breaks Blue station -> ejected to scrap heap -> meets Hound
-						var hound_dialogue_payload: Dictionary = {
-							"timeline": "res://data/dialogues/story_intro_hound.dtl",
-							"timeline_name": "story_intro_hound",
-							"next_scene": &"MAP",
-							"next_payload": {},
-							"title": "АКТ 1: Встреча со Псом на свалке",
-							"continue_text": "ОТПРАВИТЬСЯ В ПУТЬ ВМЕСТЕ ->",
-							"action_on_complete": "advance_sector"
-						}
-						var hound_cutscene_payload: Dictionary = {
-							"image_path": "res://assets/photos/2-1-cat-and-hound-together.jpg",
-							"title": "АКТ 1: Пробуждение на свалке",
-							"story_stage": 2,
-							"next_scene": &"EVENT",
-							"next_payload": hound_dialogue_payload
-						}
-						var trubadur_solo_win_video_payload: Dictionary = {
-							"video_path": "res://assets/videos/1-fb-taubadur-win.ogv",
-							"image_path": "res://assets/photos/1-5b-trubadur-win.jpg",
-							"title": "ПРОЛОГ: УДАРНАЯ ВОЛНА ТРУБАДУРА",
-							"subtitle": "Два генератора искрят. Выброс на свалку Сектора 1...",
-							"next_scene": &"VIDEO",
-							"next_payload": hound_cutscene_payload
-						}
-						var trubadur_solo_payload: Dictionary = {
-							"timeline": "res://data/dialogues/boss_postlude_sputnik_solo.dtl",
-							"timeline_name": "boss_postlude_sputnik_solo",
-							"title": "АУДИЕНЦИЯ У ТРУБАДУРА // СИНИЙ ГЕНЕРАТОР",
-							"continue_text": "ОЧНУТЬСЯ НА СВАЛКЕ ->",
-							"next_scene": &"VIDEO",
-							"next_payload": trubadur_solo_win_video_payload
-						}
-						EventBus.request_scene_change.emit(&"VIDEO", {
-							"image_path": "res://assets/photos/1-4b-trubadur-apperiance.jpg",
-							"title": "ВЛАДЫКА БАШНИ «БРЕМЕН-4»: КИБЕР-ТРУБАДУР",
-							"story_stage": 1,
-							"next_scene": &"EVENT",
-							"next_payload": trubadur_solo_payload
-						})
-						return
+					# Prologue: Solo Felix defeats Sputnik -> Trubadur entrance -> ejected to scrap heap -> meets Hound
+					var hound_dialogue_payload: Dictionary = {
+						"timeline": "res://data/dialogues/story_intro_hound.dtl",
+						"timeline_name": "story_intro_hound",
+						"next_scene": &"MAP",
+						"next_payload": {},
+						"title": "АКТ 1: Встреча со Псом на свалке",
+						"continue_text": "ОТПРАВИТЬСЯ В ПУТЬ ВМЕСТЕ ->",
+						"action_on_complete": "advance_sector"
+					}
+					var hound_cutscene_payload: Dictionary = {
+						"image_path": "res://assets/photos/2-1-cat-and-hound-together.jpg",
+						"title": "АКТ 1: Пробуждение на свалке",
+						"story_stage": 2,
+						"next_scene": &"EVENT",
+						"next_payload": hound_dialogue_payload
+					}
+					var trubadur_solo_win_video_payload: Dictionary = {
+						"video_path": "res://assets/videos/1-fb-taubadur-win.ogv",
+						"image_path": "res://assets/photos/1-5b-trubadur-win.jpg",
+						"title": "ПРОЛОГ: УДАРНАЯ ВОЛНА ТРУБАДУРА",
+						"subtitle": "Два генератора искрят. Выброс на свалку Сектора 1...",
+						"next_scene": &"VIDEO",
+						"next_payload": hound_cutscene_payload
+					}
+					var trubadur_solo_payload: Dictionary = {
+						"timeline": "res://data/dialogues/boss_postlude_sputnik_solo.dtl",
+						"timeline_name": "boss_postlude_sputnik_solo",
+						"title": "АУДИЕНЦИЯ У ТРУБАДУРА // СИНИЙ ГЕНЕРАТОР",
+						"continue_text": "ОЧНУТЬСЯ НА СВАЛКЕ ->",
+						"next_scene": &"VIDEO",
+						"next_payload": trubadur_solo_win_video_payload
+					}
+					EventBus.request_scene_change.emit(&"VIDEO", {
+						"image_path": "res://assets/photos/1-4b-trubadur-apperiance.jpg",
+						"title": "ВЛАДЫКА БАШНИ «БРЕМЕН-4»: КИБЕР-ТРУБАДУР",
+						"story_stage": 1,
+						"next_scene": &"EVENT",
+						"next_payload": trubadur_solo_payload
+					})
+					return
 
 				elif enemy_boss_id == "boss_press" or cid == "MULE":
-					# Press defeat -> Rescue MULE cutscene & dialogue -> IMMEDIATELY launch Sputnik boss battle!
-					var sputnik_battle_payload: Dictionary = {
-						"node_id": SaveManager.current_node_id,
-						"node_type": "BOSS",
-						"boss_id": "boss_satellite",
-						"biome_theme": "BLUE"
+					var win_photo: String = "res://assets/photos/2-3a-press-boss-win.jpg" if ResourceLoader.exists("res://assets/photos/2-3a-press-boss-win.jpg") else photo_path
+					if had_cock_before:
+						# Replay / NG+: advance directly to Sector 2 (no duplicate Trubadur Trio cutscene or battle)
+						EventBus.request_scene_change.emit(&"VIDEO", {
+							"video_path": "res://assets/videos/2-3a-press-boss-win.ogv",
+							"image_path": win_photo,
+							"title": "СЕКТОР 1: ПОБЕДА НАД ПРЕССОМ",
+							"story_stage": 3,
+							"action_on_complete": "advance_sector",
+							"next_scene": &"MAP",
+							"next_payload": {}
+						})
+						return
+
+					# First playthrough: Rescue MULE -> Trio Trubadur assault cutscene (no repeat battle) -> advance to Sector 2
+					var trio_dialogue_payload: Dictionary = {
+						"timeline": "res://data/dialogues/story_intro_trio.dtl",
+						"timeline_name": "story_intro_trio",
+						"next_scene": &"MAP",
+						"next_payload": {},
+						"title": "В ПОИСКАХ КЛАВИШНИКА: ПРИТОН АТАМАНШИ",
+						"continue_text": "В ПРИТОН АТАМАНШИ (СЕКТОР 2) ->",
+						"action_on_complete": "advance_sector"
 					}
-					var sputnik_prelude_payload: Dictionary = {
-						"timeline": "res://data/dialogues/boss_prelude_sputnik_solo.dtl",
-						"timeline_name": "boss_prelude_sputnik_solo",
-						"title": "ВЕРШИНА ВЫШКИ // СПЯЩИЙ СПУТНИК",
-						"continue_text": "В БОЙ СО СПУТНИКОМ ->",
-						"next_scene": &"BATTLE",
-						"next_payload": sputnik_battle_payload
-					}
-					var sputnik_video_payload: Dictionary = {
-						"image_path": "res://assets/photos/1-2-sputnik-apperiance.jpg",
-						"title": "ВЕРШИНА ВЫШКИ: СПЯЩИЙ СПУТНИК БРЕМЕН-4",
+					var trio_cutscene_payload: Dictionary = {
+						"video_path": "res://assets/videos/2-4-trubadur-win.ogv",
+						"image_path": "res://assets/photos/2-1-cat-and-hound-together.jpg",
+						"title": "ОЧНУТЬСЯ НА СВАЛКЕ // В ПОИСКАХ ПЕТУХА",
+						"story_stage": 2,
 						"next_scene": &"EVENT",
-						"next_payload": sputnik_prelude_payload
+						"next_payload": trio_dialogue_payload
+					}
+					var trubadur_trio_payload: Dictionary = {
+						"timeline": "res://data/dialogues/boss_postlude_trubadur_trio.dtl",
+						"timeline_name": "boss_postlude_trubadur_trio",
+						"title": "ШТУРМ ВЫШКИ: ТРИ СТАНЦИИ РАЗБИТЫ",
+						"continue_text": "ОЧНУТЬСЯ НА СВАЛКЕ ->",
+						"next_scene": &"VIDEO",
+						"next_payload": trio_cutscene_payload
+					}
+					var trubadur_trio_intro_payload: Dictionary = {
+						"image_path": "res://assets/photos/5-1-trubadur-full.jpg",
+						"title": "ВЛАДЫКА БАШНИ: ШТУРМ ТРИО",
+						"story_stage": 3,
+						"next_scene": &"EVENT",
+						"next_payload": trubadur_trio_payload
 					}
 					var rescue_dialogue_payload: Dictionary = {
 						"timeline": "res://data/dialogues/dialogic_rescue_mule.dtl",
 						"timeline_name": "dialogic_rescue_mule",
 						"title": "СЕКТОР 1: ПОБЕДА НАД ПРЕССОМ // СПАСЕНИЕ ОСЛА M.U.L.E.",
-						"continue_text": "ШТУРМ ВЫШКИ: В БОЙ СО СПУТНИКОМ ->",
+						"continue_text": "ШТУРМ ВЫШКИ ТРИО ->",
 						"next_scene": &"VIDEO",
-						"next_payload": sputnik_video_payload
+						"next_payload": trubadur_trio_intro_payload
 					}
-					var win_photo: String = "res://assets/photos/2-3a-press-boss-win.jpg" if ResourceLoader.exists("res://assets/photos/2-3a-press-boss-win.jpg") else photo_path
 					EventBus.request_scene_change.emit(&"VIDEO", {
 						"video_path": "res://assets/videos/2-3a-press-boss-win.ogv",
 						"image_path": win_photo,
@@ -4466,36 +4457,30 @@ func _handle_victory() -> void:
 					return
 
 				elif enemy_boss_id == "boss_atamansha" or cid == "COCK":
-					# Atamansha defeat -> Rescue COCK cutscene & dialogue -> IMMEDIATELY launch Final 4-Phase Censor Boss battle!
-					var sputnik_battle_payload: Dictionary = {
-						"node_id": SaveManager.current_node_id,
-						"node_type": "BOSS",
-						"boss_id": "boss_censor",
-						"biome_theme": "BLUE"
-					}
-					var sputnik_prelude_payload: Dictionary = {
-						"timeline": "res://data/dialogues/boss_prelude_sector3.dtl",
-						"timeline_name": "boss_prelude_sector3",
-						"title": "ШПИЛЬ БРЕМЕН-4 // ГЛАВНЫЙ РЕВИЗОР ЭФИРА",
-						"continue_text": "ВЛОМИТЬСЯ В ОКНО (ФИНАЛЬНЫЙ БОЙ) ->",
-						"next_scene": &"BATTLE",
-						"next_payload": sputnik_battle_payload
-					}
-					var sputnik_video_payload: Dictionary = {
-						"image_path": "res://assets/photos/6-1-fake-boss-apperiance.jpg",
-						"title": "ШПИЛЬ БРЕМЕН-4: ХУДСОВЕТ И РЕВИЗОР ЭФИРА",
-						"next_scene": &"EVENT",
-						"next_payload": sputnik_prelude_payload
-					}
+					var win_photo: String = "res://assets/photos/3-2a-atamansha-boss-win.jpg" if ResourceLoader.exists("res://assets/photos/3-2a-atamansha-boss-win.jpg") else photo_path
+					if had_cock_before:
+						# Replay / NG+: advance directly to shortened Sector 3 (Spire Bremen-4)
+						EventBus.request_scene_change.emit(&"VIDEO", {
+							"video_path": "res://assets/videos/3-2a-atamansha-boss-win.ogv",
+							"image_path": win_photo,
+							"title": "СЕКТОР 2: ПОБЕДА НАД АТАМАНШЕЙ",
+							"story_stage": 4,
+							"action_on_complete": "advance_sector",
+							"next_scene": &"MAP",
+							"next_payload": {}
+						})
+						return
+
+					# First playthrough: Rescue COCK -> advance to shortened Sector 3 MAP (Spire Bremen-4)
 					var rescue_dialogue_payload: Dictionary = {
 						"timeline": "res://data/dialogues/dialogic_rescue_cock.dtl",
 						"timeline_name": "dialogic_rescue_cock",
 						"title": "СЕКТОР 2: ПОБЕДА НАД АТАМАНШЕЙ // СПАСЕНИЕ ПЕТУХА C.O.C.K.",
-						"continue_text": "ШТУРМ ШПИЛЯ: ФИНАЛЬНЫЙ БОЙ КВАРТЕТА ->",
-						"next_scene": &"VIDEO",
-						"next_payload": sputnik_video_payload
+						"continue_text": "НА ШТУРМ ШПИЛЯ БРЕМЕН-4 (СЕКТОР 3) ->",
+						"action_on_complete": "advance_sector",
+						"next_scene": &"MAP",
+						"next_payload": {}
 					}
-					var win_photo: String = "res://assets/photos/3-2a-atamansha-boss-win.jpg" if ResourceLoader.exists("res://assets/photos/3-2a-atamansha-boss-win.jpg") else photo_path
 					EventBus.request_scene_change.emit(&"VIDEO", {
 						"video_path": "res://assets/videos/3-2a-atamansha-boss-win.ogv",
 						"image_path": win_photo,
@@ -4503,35 +4488,6 @@ func _handle_victory() -> void:
 						"story_stage": 4,
 						"next_scene": &"EVENT",
 						"next_payload": rescue_dialogue_payload
-					})
-					return
-
-				elif enemy_boss_id == "boss_censor":
-					var concert_payload: Dictionary = {
-						"act": 2,
-						"source": "final_boss_victory"
-					}
-					var epilogue_cutscene_payload: Dictionary = {
-						"image_path": "res://assets/photos/7-final.jpg",
-						"title": "ВЕЛИКИЙ ПОБЕДНЫЙ РОК-КОНЦЕРТ",
-						"story_stage": 4,
-						"action_on_complete": "finish_run",
-						"next_scene": &"EPILOGUE",
-						"next_payload": concert_payload
-					}
-					var postlude_payload: Dictionary = {
-						"timeline": "res://data/dialogues/boss_postlude_sector3.dtl",
-						"timeline_name": "boss_postlude_sector3",
-						"title": "ФИНАЛ: СВЕРЖЕНИЕ ЦЕНЗОРА",
-						"continue_text": "СВОБОДНЫЙ ЭФИР ->",
-						"next_scene": &"VIDEO",
-						"next_payload": epilogue_cutscene_payload
-					}
-					EventBus.request_scene_change.emit(&"VIDEO", {
-						"image_path": "res://assets/photos/6-4-fake-boss-win.jpg",
-						"title": "ФИНАЛ: ПОБЕДА КВАРТЕТА НАД ЦЕНЗОРОМ",
-						"next_scene": &"EVENT",
-						"next_payload": postlude_payload
 					})
 					return
 
@@ -4563,6 +4519,18 @@ func _handle_victory() -> void:
 		)
 
 func _handle_defeat() -> void:
+	if _battle_ended:
+		return
+	_battle_ended = true
+	_ensemble_finisher_active = false
+	if _qte != null:
+		_qte.cancel_qte()
+	if _dodge_arena != null:
+		_dodge_arena.cancel_dodge()
+	if _dev_win_btn != null:
+		_dev_win_btn.disabled = true
+	if _dev_boss_btn != null:
+		_dev_boss_btn.disabled = true
 	complete_fusion_docking_immediately(false)
 	SaveManager.clear_battle_checkpoint()
 	_fsm.transition_to(CombatFSM.State.DEFEAT)
@@ -4614,9 +4582,10 @@ func _handle_defeat() -> void:
 			defeat_custom_title = "СПУТНИК ИСПЕПЕЛИЛ ОТРЯД ОРБИТАЛЬНЫМ ЛУЧОМ!"
 
 	_end_overlay.visible = true
-	_end_overlay.position = Vector2(80, 24)
-	_end_overlay.size = Vector2(480, 310)
+	_end_overlay.position = Vector2(100, 40)
+	_end_overlay.size = Vector2(440, 270)
 	if _end_art_rect != null and ResourceLoader.exists(def_art_path):
+		_end_art_rect.custom_minimum_size = Vector2(192, 108)
 		_end_art_rect.texture = ResourceLoader.load(def_art_path) as Texture2D
 		_end_art_rect.visible = true
 	_end_title.text = defeat_custom_title
@@ -4638,9 +4607,12 @@ func _focus_end_overlay_btn() -> void:
 		_end_btn.grab_focus()
 
 func _start_ensemble_finisher(target_en: EnemyInstance) -> void:
+	if _ensemble_finisher_active or _battle_ended:
+		return
 	var fbc: FinalBossController = target_en.final_boss_controller
 	if fbc == null:
 		return
+	_ensemble_finisher_active = true
 
 	_action_box.visible = false
 	_target_box.visible = false
@@ -4726,6 +4698,8 @@ func _start_ensemble_finisher(target_en: EnemyInstance) -> void:
 	_refresh_hud()
 
 	await get_tree().create_timer(1.2, false).timeout
-	if not is_inside_tree():
+	if not is_inside_tree() or _battle_ended:
+		_ensemble_finisher_active = false
 		return
+	_ensemble_finisher_active = false
 	_handle_victory()

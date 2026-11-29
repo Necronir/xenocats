@@ -11,7 +11,7 @@
 [resource]
 script = ExtResource("3_vlloi")
 enemy_id = &"boss_satellite"
-enemy_name = "ФИНАЛ: Спящий Спутник Бремен-4"
+enemy_name = "БОСС ПРОЛОГА: Спящий Спутник Бремен-4"
 is_modular = true
 is_boss = true
 sector_level = 3

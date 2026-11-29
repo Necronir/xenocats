@@ -132,6 +132,17 @@ func start_qte(skill_name: String, speed_scale: float = 1.0) -> void:
 	if _vfx_overlay != null:
 		_vfx_overlay.queue_redraw()
 
+func cancel_qte() -> void:
+	_qte_session_id += 1
+	_active = false
+	_resolved = true
+	visible = false
+	_cursor_trail.clear()
+	_crit_shockwaves.clear()
+	_crit_notes.clear()
+	_crit_sparks.clear()
+	_crit_flash_alpha = 0.0
+
 func _process(delta: float) -> void:
 	if not visible:
 		return

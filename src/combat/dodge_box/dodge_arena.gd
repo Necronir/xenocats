@@ -590,6 +590,22 @@ func force_finish() -> void:
 	visible = false
 	dodge_finished.emit(_total_hits)
 
+func cancel_dodge() -> void:
+	_active = false
+	_border_flash_timer = 0.0
+	_graze_flash_timer = 0.0
+	_virtual_stick_active = false
+	_virtual_stick_touch_id = -1
+	_virtual_dir = Vector2.ZERO
+	_dpad_dir = Vector2.ZERO
+	_touch_drag_active = false
+	_touch_drag_id = -1
+	_pending_drag_delta = Vector2.ZERO
+	_clear_bullets()
+	if _fx_overlay != null:
+		_fx_overlay.queue_redraw()
+	visible = false
+
 func _update_status_text() -> void:
 	var wave_info: String = ""
 	if _pattern_sequence.size() > 1:

@@ -16,7 +16,7 @@ enum Phase {
 
 var current_phase: Phase = Phase.PHASE_1_BLUE
 var segments: Dictionary = {}
-var boss_name: String = "Главный Ревизор эфира // Худсовет Бремен-4"
+var boss_name: String = "Кибер-Трубадур // Главный Ревизор эфира"
 var is_finisher_ready: bool = false
 var finisher_beat: int = 0
 var finisher_succeeded: bool = false
