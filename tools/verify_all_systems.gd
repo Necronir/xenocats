@@ -4231,6 +4231,51 @@ func _ready() -> void:
 
 	print("[34] Issue #66: Unified Pixel Theme, Typography, Segmented HP, VU-Meter & Scene Transitions verified OK")
 
+	# 35. Verify Web Fullscreen & Landscape Shell + PWA Config + GameSettings Sync (Issue #77)
+	var web_shell_path: String = "res://tools/web_shell.html"
+	assert(FileAccess.file_exists(web_shell_path), "Custom Web shell tools/web_shell.html must exist")
+	var web_shell_html: String = FileAccess.get_file_as_string(web_shell_path)
+	for token: String in [
+		"$GODOT_PROJECT_NAME",
+		"$GODOT_HEAD_INCLUDE",
+		"$GODOT_CONFIG",
+		"$GODOT_URL",
+		"$GODOT_THREADS_ENABLED",
+		"$GODOT_SPLASH",
+		"viewport-fit=cover",
+		"apple-mobile-web-app-capable",
+		"bremen-fs-btn",
+		"bremen-fs-toast",
+		"requestFullscreen",
+		"orientation.lock",
+		"orientation.unlock",
+		"BremenFullscreen",
+		"is-fullscreen"
+	]:
+		assert(web_shell_html.contains(token), "web_shell.html must contain: " + token)
+
+	var export_cfg_text: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert(export_cfg_text.contains('html/custom_html_shell="res://tools/web_shell.html"'), "Web preset must reference custom_html_shell")
+	assert(export_cfg_text.contains("progressive_web_app/enabled=true"), "Web preset must enable PWA")
+	assert(export_cfg_text.contains("progressive_web_app/display=0"), "Web preset PWA display must be Fullscreen (0)")
+	assert(export_cfg_text.contains("progressive_web_app/orientation=1"), "Web preset PWA orientation must be Landscape (1)")
+
+	var gs_77: GameSettings = GameSettings.new()
+	var gs_77_changes: Array[int] = [0]
+	gs_77.changed.connect(func() -> void:
+		gs_77_changes[0] += 1
+	)
+	gs_77.apply_display(false)
+	gs_77.register_web_fullscreen_listener()
+	assert(gs_77.sync_fullscreen_from_platform() == false, "Headless sync_fullscreen_from_platform must keep false")
+	gs_77._on_web_fullscreen_changed([true])
+	assert(gs_77.fullscreen and gs_77_changes[0] == 1, "_on_web_fullscreen_changed([true]) must update fullscreen and emit changed")
+	gs_77._on_web_fullscreen_changed([true])
+	assert(gs_77_changes[0] == 1, "Duplicate _on_web_fullscreen_changed([true]) must not re-emit changed")
+	gs_77._on_web_fullscreen_changed([false])
+	assert(not gs_77.fullscreen and gs_77_changes[0] == 2, "_on_web_fullscreen_changed([false]) must reset fullscreen and emit changed")
+	print("[35] Issue #77: Web Fullscreen & Landscape Shell, PWA Export Config & GameSettings Sync verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()

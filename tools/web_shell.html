@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+		<meta name="theme-color" content="#080d1a">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: $GODOT_SPLASH_COLOR;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+
+/* Bremen-4 One-Click Fullscreen & Landscape Toggle (Issue #77) */
+#bremen-fs-btn {
+	position: fixed;
+	left: max(8px, env(safe-area-inset-left));
+	bottom: max(8px, env(safe-area-inset-bottom));
+	z-index: 9999;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	background-color: rgba(11, 19, 36, 0.88);
+	color: #66f2ff;
+	border: 2px solid #66f2ff;
+	border-radius: 2px;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85);
+	opacity: 0.78;
+	cursor: pointer;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-tap-highlight-color: transparent;
+	transition: opacity 0.2s ease, background-color 0.15s ease;
+}
+
+#bremen-fs-btn:hover,
+#bremen-fs-btn:focus-visible,
+#bremen-fs-btn:active {
+	opacity: 1;
+	background-color: rgba(18, 34, 62, 0.96);
+	outline: none;
+}
+
+#bremen-fs-btn svg {
+	display: block;
+	flex-shrink: 0;
+}
+
+#bremen-fs-btn .icon-exit {
+	display: none;
+}
+
+#bremen-fs-btn .fs-label {
+	display: none;
+	font-family: monospace;
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 0.5px;
+	white-space: nowrap;
+}
+
+@media (orientation: portrait) {
+	#bremen-fs-btn:not(.is-fullscreen) {
+		left: 50%;
+		transform: translateX(-50%);
+		bottom: max(18px, env(safe-area-inset-bottom));
+		width: auto;
+		min-height: 44px;
+		padding: 10px 16px;
+		gap: 8px;
+		opacity: 0.95;
+	}
+
+	#bremen-fs-btn:not(.is-fullscreen) .fs-label {
+		display: inline;
+	}
+}
+
+#bremen-fs-btn.is-fullscreen {
+	left: max(8px, env(safe-area-inset-left));
+	bottom: max(8px, env(safe-area-inset-bottom));
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	transform: none;
+	opacity: 0.36;
+}
+
+#bremen-fs-btn.is-fullscreen:hover,
+#bremen-fs-btn.is-fullscreen:focus-visible,
+#bremen-fs-btn.is-fullscreen:active {
+	opacity: 0.92;
+}
+
+#bremen-fs-btn.is-fullscreen .icon-enter {
+	display: none;
+}
+
+#bremen-fs-btn.is-fullscreen .icon-exit {
+	display: block;
+}
+
+#bremen-fs-btn.is-fullscreen .fs-label {
+	display: none;
+}
+
+#bremen-fs-toast {
+	position: fixed;
+	left: 50%;
+	bottom: calc(max(18px, env(safe-area-inset-bottom)) + 54px);
+	transform: translateX(-50%);
+	z-index: 10000;
+	max-width: min(90vw, 420px);
+	padding: 10px 14px;
+	background-color: rgba(11, 19, 36, 0.96);
+	color: #ffd859;
+	border: 2px solid #ffd859;
+	border-radius: 2px;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.9);
+	font-family: monospace;
+	font-size: 13px;
+	line-height: 1.35;
+	text-align: center;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease;
+}
+
+#bremen-fs-toast.is-visible {
+	opacity: 1;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<button id="bremen-fs-btn" type="button" aria-label="Во весь экран" title="Во весь экран">
+			<svg class="icon-enter" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+				<path d="M2 6V2H6M12 2H16V6M16 12V16H12M6 16H2V12" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+			</svg>
+			<svg class="icon-exit" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+				<path d="M6 2V6H2M12 2V6H16M16 12H12V16M2 12H6V16" stroke="currentColor" stroke-width="2" stroke-linecap="square"/>
+			</svg>
+			<span class="fs-label">ВО ВЕСЬ ЭКРАН</span>
+		</button>
+		<div id="bremen-fs-toast" role="status" aria-live="polite"></div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+		<script>
+(function () {
+	const btn = document.getElementById('bremen-fs-btn');
+	const toast = document.getElementById('bremen-fs-toast');
+	const canvas = document.getElementById('canvas');
+	let toastTimer = null;
+
+	function getFullscreenElement() {
+		return document.fullscreenElement || document.webkitFullscreenElement || null;
+	}
+
+	function isFullscreen() {
+		return Boolean(getFullscreenElement());
+	}
+
+	function canFullscreen() {
+		const el = document.documentElement;
+		const enabled = document.fullscreenEnabled !== undefined
+			? document.fullscreenEnabled
+			: document.webkitFullscreenEnabled;
+		const hasMethod = Boolean(el && (el.requestFullscreen || el.webkitRequestFullscreen));
+		return Boolean(hasMethod && enabled !== false);
+	}
+
+	function unlockOrientation() {
+		try {
+			if (window.screen && window.screen.orientation && typeof window.screen.orientation.unlock === 'function') {
+				window.screen.orientation.unlock();
+			}
+		} catch (err) {
+			// Ignore on browsers that do not support unlock()
+		}
+	}
+
+	function scheduleResizeSync() {
+		const dispatchResize = function () {
+			try {
+				window.dispatchEvent(new Event('resize'));
+			} catch (err) {
+				// Ignore
+			}
+		};
+		setTimeout(dispatchResize, 150);
+		setTimeout(dispatchResize, 350);
+	}
+
+	function showToast(msg, durationMs) {
+		if (!toast) {
+			return;
+		}
+		toast.textContent = msg;
+		toast.classList.add('is-visible');
+		if (toastTimer !== null) {
+			clearTimeout(toastTimer);
+		}
+		toastTimer = setTimeout(function () {
+			toast.classList.remove('is-visible');
+			toastTimer = null;
+		}, durationMs || 4000);
+	}
+
+	function syncButtonUi() {
+		const active = isFullscreen();
+		if (btn) {
+			btn.classList.toggle('is-fullscreen', active);
+			const label = active ? 'Выйти из полноэкранного режима' : 'Во весь экран';
+			btn.setAttribute('aria-label', label);
+			btn.setAttribute('title', label);
+		}
+		if (typeof window._bremenOnFullscreenChange === 'function') {
+			try {
+				window._bremenOnFullscreenChange(active);
+			} catch (err) {
+				// Ignore bridge callback errors
+			}
+		}
+	}
+
+	function lockLandscape() {
+		try {
+			if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === 'function') {
+				const p = window.screen.orientation.lock('landscape');
+				if (p && typeof p.catch === 'function') {
+					p.catch(function () {});
+				}
+			}
+		} catch (err) {
+			// Desktop browsers & tablets may reject orientation lock
+		}
+	}
+
+	function enterFullscreenAndLandscape() {
+		if (!canFullscreen()) {
+			showToast('Поверните телефон горизонтально. На iPhone: Поделиться → На экран «Домой»', 4500);
+			return false;
+		}
+		const el = document.documentElement;
+		try {
+			let res = null;
+			if (el.requestFullscreen) {
+				res = el.requestFullscreen({ navigationUI: 'hide' });
+			} else if (el.webkitRequestFullscreen) {
+				res = el.webkitRequestFullscreen();
+			}
+			if (res && typeof res.then === 'function') {
+				res.then(function () {
+					lockLandscape();
+					scheduleResizeSync();
+				}).catch(function () {
+					showToast('Полноэкранный режим заблокирован браузером. Поверните экран вручную.', 4000);
+				});
+			} else {
+				lockLandscape();
+				scheduleResizeSync();
+			}
+			return true;
+		} catch (err) {
+			showToast('Полноэкранный режим недоступен. Поверните телефон горизонтально.', 4000);
+			return false;
+		}
+	}
+
+	function exitFullscreen() {
+		try {
+			let res = null;
+			if (document.exitFullscreen) {
+				res = document.exitFullscreen();
+			} else if (document.webkitExitFullscreen) {
+				res = document.webkitExitFullscreen();
+			}
+			if (res && typeof res.then === 'function') {
+				res.then(function () {
+					unlockOrientation();
+					scheduleResizeSync();
+				}).catch(function () {
+					unlockOrientation();
+				});
+			} else {
+				unlockOrientation();
+				scheduleResizeSync();
+			}
+			return true;
+		} catch (err) {
+			unlockOrientation();
+			return false;
+		}
+	}
+
+	function toggle() {
+		if (isFullscreen()) {
+			return exitFullscreen();
+		}
+		return enterFullscreenAndLandscape();
+	}
+
+	if (btn) {
+		['pointerdown', 'touchstart', 'mousedown'].forEach(function (evName) {
+			btn.addEventListener(evName, function (ev) {
+				ev.stopPropagation();
+			}, { passive: true });
+		});
+
+		btn.addEventListener('click', function (ev) {
+			ev.preventDefault();
+			ev.stopPropagation();
+			toggle();
+			btn.blur();
+			if (canvas) {
+				canvas.focus();
+			}
+		});
+	}
+
+	['fullscreenchange', 'webkitfullscreenchange'].forEach(function (evName) {
+		document.addEventListener(evName, function () {
+			if (!isFullscreen()) {
+				unlockOrientation();
+			}
+			syncButtonUi();
+			scheduleResizeSync();
+		});
+	});
+
+	['orientationchange', 'resize'].forEach(function (evName) {
+		window.addEventListener(evName, function () {
+			syncButtonUi();
+		});
+	});
+
+	window.BremenFullscreen = {
+		isFullscreen: isFullscreen,
+		isSupported: canFullscreen,
+		enter: enterFullscreenAndLandscape,
+		exit: exitFullscreen,
+		toggle: toggle,
+	};
+
+	syncButtonUi();
+}());
+		</script>
+	</body>
+</html>

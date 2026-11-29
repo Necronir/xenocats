@@ -181,6 +181,16 @@ func _ready() -> void:
 	vbox.add_child(_close_btn)
 
 	refresh_from_settings()
+	if SaveManager.settings != null and not SaveManager.settings.changed.is_connected(_on_settings_changed):
+		SaveManager.settings.changed.connect(_on_settings_changed)
+
+func _exit_tree() -> void:
+	if SaveManager.settings != null and SaveManager.settings.changed.is_connected(_on_settings_changed):
+		SaveManager.settings.changed.disconnect(_on_settings_changed)
+
+func _on_settings_changed() -> void:
+	if visible and _fullscreen_check != null and SaveManager.settings != null:
+		_fullscreen_check.set_pressed_no_signal(SaveManager.settings.fullscreen)
 
 func _build_slider_row(label_text: String, bus_name: StringName, play_preview_on_drag_end: bool) -> Dictionary:
 	var row: HBoxContainer = HBoxContainer.new()
@@ -230,6 +240,7 @@ func refresh_from_settings() -> void:
 	var s: GameSettings = SaveManager.settings
 	if s == null:
 		return
+	s.sync_fullscreen_from_platform()
 	if _master_slider != null:
 		_master_slider.set_value_no_signal(s.master_volume)
 		_master_val_label.text = str(int(round(s.master_volume * 100.0))) + "%"
