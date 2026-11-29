@@ -4,13 +4,13 @@
 felix (battle): Трубадур! Наш квартет в полном сборе: гитара, барабаны, бас и боевой синтезатор!
 cock (battle): КУ-КА-РЕ-КУ! Системы РЭБ заблокировали твои частоты, а синтезатор готов выдать финальный аккорд!
 trubadur (battle): Невозможно! Вы собрали всех четырёх изгоев?! Но даже квартету не сломить мою башню!
-[sound path="res://assets/audio/sfx/qte_hit.wav"]
+[sound path="res://assets/audio/sfx/qte_perfect.wav"]
 [image path="res://assets/photos/5-2-trubadur-blue.jpg"]
 felix (battle): Соло-гитара врубает дисторшн! Синий генератор разбит в пыль!
 [sound path="res://assets/audio/sfx/part_break.wav"]
 [image path="res://assets/photos/5-3-trubadur-red.jpg"]
 hound (battle): Барабанный напор сокрушает Красный генератор!
-[sound path="res://assets/audio/sfx/qte_hit.wav"]
+[sound path="res://assets/audio/sfx/qte_perfect.wav"]
 [image path="res://assets/photos/5-3-trubadur-yellow.jpg"]
 mule (battle): Басовый слэп сминает Жёлтый генератор!
 [sound path="res://assets/audio/sfx/pyramid_siren.wav"]

@@ -5,13 +5,13 @@ felix (battle): Мы вернулись, Трубадур! И на этот ра
 hound (battle): ГАВ! Встречай ритм-секцию банды «Бременские Музыканты»! Дробь барабанов разорвёт твои фальшивые фильтры!
 mule (battle): И-А-А! Мой бронированный бас сотрясёт эту ржавую вышку до самого основания!
 trubadur (battle): Жалкие бродяги! Мои генераторы энергии всё ещё питают главный передатчик!
-[sound path="res://assets/audio/sfx/qte_hit.wav"]
+[sound path="res://assets/audio/sfx/qte_perfect.wav"]
 [image path="res://assets/photos/5-2-trubadur-blue.jpg"]
 felix (battle): Беру на себя Синий генератор! Лазерные когти в клочья разносят силовые кабели! Синяя станция уничтожена!
 [sound path="res://assets/audio/sfx/part_break.wav"]
 [image path="res://assets/photos/5-3-trubadur-red.jpg"]
 hound (battle): Красный генератор мой! Дробь вибро-колотушек перегружает конденсаторы! Красная станция взорвана!
-[sound path="res://assets/audio/sfx/qte_hit.wav"]
+[sound path="res://assets/audio/sfx/qte_perfect.wav"]
 [image path="res://assets/photos/5-3-trubadur-yellow.jpg"]
 mule (battle): Жёлтый генератор под прессом! Басовый удар ковшом сминает трансформатор в лепёшку! Жёлтая станция уничтожена!
 felix (battle): Три станции разбиты! Сдавайся, Трубадур!

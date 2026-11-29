@@ -144,8 +144,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	var sec: int = clampi(SaveManager.current_sector, 1, 4)
+	var bg_phase: int = int(SaveManager.story_progression.current_phase) if SaveManager.story_progression != null else -1
 	_biome_bg = BiomeBackground.new()
-	_biome_bg.setup_biome(BiomeBackground.biome_id_for_sector(sec), Color(0.76, 0.78, 0.88, 1.0))
+	_biome_bg.setup_biome(BiomeBackground.biome_id_for_sector(sec, bg_phase), Color(0.76, 0.78, 0.88, 1.0))
 	add_child(_biome_bg)
 
 	# Верхнее меню разработчика (Fast Track к боссу уровня, Issue #16)

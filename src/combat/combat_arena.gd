@@ -170,10 +170,16 @@ func _ready() -> void:
 	_start_new_round()
 
 func _build_visual_hierarchy() -> void:
-	# 1. Многослойный фон сектора + опциональный фото-бэкдроп финального босса
+	# 1. Многослойный параллакс-фон сектора (для финального босса — грозовой Шпиль sector4)
 	var sec: int = clampi(SaveManager.current_sector, 1, 4)
+	var bg_phase: int = int(SaveManager.story_progression.current_phase) if SaveManager.story_progression != null else -1
+	var resolved_biome: StringName = (
+		BiomeBackground.BIOME_SECTOR_4
+		if _is_final_boss_battle()
+		else BiomeBackground.biome_id_for_sector(sec, bg_phase)
+	)
 	_biome_bg = BiomeBackground.new()
-	_biome_bg.setup_biome(BiomeBackground.biome_id_for_sector(sec))
+	_biome_bg.setup_biome(resolved_biome)
 	add_child(_biome_bg)
 
 	_bg_rect = TextureRect.new()
@@ -181,9 +187,6 @@ func _build_visual_hierarchy() -> void:
 	_bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg_rect.visible = false
-	if _is_final_boss_battle() and ResourceLoader.exists("res://assets/photos/5-1-trubadur-full.jpg"):
-		_bg_rect.texture = load("res://assets/photos/5-1-trubadur-full.jpg") as Texture2D
-		_bg_rect.visible = true
 	add_child(_bg_rect)
 
 	# 2. 2D сцена для модульных спрайтов котов и врагов + слой боевых VFX
@@ -480,7 +483,20 @@ func _init_combat_entities() -> void:
 	if SaveManager.ng_cycle > 0:
 		var hp_mult: float = SaveManager.get_enemy_hp_mult()
 		for en: EnemyInstance in _enemies:
-			if en.is_modular():
+			if en.final_boss_controller != null:
+				for seg_v: Variant in en.final_boss_controller.segments.values():
+					var seg: BossColoredSegment = seg_v as BossColoredSegment
+					if seg != null:
+						seg.max_hp = int(round(float(seg.max_hp) * hp_mult))
+						seg.current_hp = seg.max_hp
+						if seg.max_shield > 0:
+							seg.max_shield = int(round(float(seg.max_shield) * hp_mult))
+							seg.shield = seg.max_shield
+				en.current_hp = en.final_boss_controller.get_current_hp()
+				if en.body_part != null:
+					en.body_part.max_hp_bonus += int(round(float(en.body_part.data.max_hp) * (hp_mult - 1.0)))
+					en.body_part.current_hp = en.current_hp
+			elif en.is_modular():
 				if en.body_part != null:
 					en.body_part.max_hp_bonus += int(float(en.body_part.data.max_hp) * (hp_mult - 1.0))
 					en.body_part.repair_full()
@@ -2440,6 +2456,40 @@ func _get_alive_party_ids() -> Array[StringName]:
 			alive_ids.append(ally_m.cat_id)
 	return alive_ids
 
+func _get_recruited_party_ids() -> Array[StringName]:
+	var recruited_ids: Array[StringName] = []
+	for ally_m: CatMechInstance in _party:
+		if ally_m != null:
+			recruited_ids.append(ally_m.cat_id)
+	return recruited_ids
+
+func _revive_ko_party_members(body_ratio: float = 0.35, limb_ratio: float = 0.25) -> Array[String]:
+	var revived_names: Array[String] = []
+	for i: int in range(_party.size()):
+		var ally: CatMechInstance = _party[i]
+		if ally == null or ally.is_alive() or ally.body_part == null:
+			continue
+		var body_hp: int = maxi(1, int(round(float(ally.body_part.get_max_hp()) * body_ratio)))
+		ally.body_part.current_hp = body_hp
+		if ally.arms_part != null and ally.arms_part.is_broken():
+			ally.arms_part.current_hp = maxi(1, int(round(float(ally.arms_part.get_max_hp()) * limb_ratio)))
+		if ally.legs_part != null and ally.legs_part.is_broken():
+			ally.legs_part.current_hp = maxi(1, int(round(float(ally.legs_part.get_max_hp()) * limb_ratio)))
+		ally.clear_debuffs()
+		ally.stunned = false
+		revived_names.append(ally.display_name)
+		if i < _cat_rigs.size():
+			var crig: Dictionary = _cat_rigs[i]
+			var croot: Node2D = crig.get("root", null) as Node2D
+			if croot != null:
+				croot.visible = true
+				croot.rotation = 0.0
+				spawn_damage_number(croot.position, "+РЕАНИМАЦИЯ!", Color(0.35, 1.0, 0.72), true)
+	if not revived_names.is_empty():
+		_refresh_hud()
+		_update_turn_order_header()
+	return revived_names
+
 func _get_active_fusion_tier_for_turn(is_fusion_action: bool) -> int:
 	if not is_fusion_action:
 		return 0
@@ -2737,6 +2787,39 @@ func _begin_player_turn(cat_index: int) -> void:
 		)
 		_action_box.add_child(btn)
 		enabled_action_buttons.append(btn)
+
+	if _is_final_boss_battle() and not is_fusion_turn:
+		var has_ko_ally: bool = false
+		for ally_chk: CatMechInstance in _party:
+			if ally_chk != null and not ally_chk.is_alive():
+				has_ko_ally = true
+				break
+		if has_ko_ally:
+			var revive_btn: Button = Button.new()
+			revive_btn.name = "FinalBossReviveButton"
+			revive_btn.text = "⚡ РЕАНИМАЦИЯ ОТРЯДА (35% HP)"
+			revive_btn.tooltip_text = "Передать аварийный резонанс павшим музыкантам и вернуть их в строй."
+			revive_btn.clip_text = true
+			revive_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			revive_btn.add_theme_font_size_override("font_size", 10)
+			_style_combat_button(revive_btn, &"fusion")
+			revive_btn.pressed.connect(func() -> void:
+				AudioManager.play_sfx("heal")
+				var revived: Array[String] = _revive_ko_party_members(0.35, 0.25)
+				_action_box.visible = false
+				_target_box.visible = false
+				_log_label.text = (
+					cat.display_name + " поднял в строй: " + ", ".join(revived) + "!"
+					if not revived.is_empty()
+					else "Все музыканты уже в строю!"
+				)
+				_refresh_hud()
+				await get_tree().create_timer(0.25, false).timeout
+				if is_inside_tree() and not _battle_ended:
+					_advance_turn()
+			)
+			_action_box.add_child(revive_btn)
+			enabled_action_buttons.append(revive_btn)
 
 	var hint_lbl: Label = Label.new()
 	var is_touch_a: bool = (SaveManager.settings != null and SaveManager.settings.touch_controls_enabled)
@@ -3628,7 +3711,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				sk.ignore_armor,
 				cat.cat_id,
 				active_fusion_tier,
-				alive_party_ids
+				_get_recruited_party_ids() if en.final_boss_controller != null else alive_party_ids
 			)
 			if bool(res.get("ejected", false)):
 				var alert_text_aoe: String = String(res.get("floating_text", "0! МУЗЫКА СЛИШКОМ СЛАБАЯ!"))
@@ -3695,6 +3778,10 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 						if en.final_boss_controller != null:
 							_play_final_boss_phase_transition_vfx(e_idx, int(res.get("prev_phase", 1)), int(res.get("new_phase", 2)))
 						spawn_damage_number(epos + Vector2(0, -14), String(res.get("floating_text", "НОВАЯ ФАЗА!")), Color(0.4, 0.95, 1.0), true)
+						var revived_aoe: Array[String] = _revive_ko_party_members(0.35, 0.25)
+						if not revived_aoe.is_empty():
+							AudioManager.play_sfx("heal")
+							log_parts.append("РЕЗОНАНС ПОДНЯЛ ОТРЯД!")
 					elif bool(res.get("finisher_triggered", false)) and en.final_boss_controller != null:
 						AudioManager.play_sfx("part_break")
 						_play_final_boss_phase_transition_vfx(e_idx, 4, 4)
@@ -3740,7 +3827,7 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 				sk.ignore_armor,
 				cat.cat_id,
 				active_fusion_tier,
-				alive_party_ids
+				_get_recruited_party_ids() if target_en.final_boss_controller != null else alive_party_ids
 			)
 			# Проверка сюжетного катапультирования (ADR-002, Issue #30)
 			if bool(hit_res.get("ejected", false)):
@@ -3819,6 +3906,10 @@ func _on_qte_completed(multiplier: float, rating_label: String, bonus_sync: int)
 						if target_en.final_boss_controller != null:
 							_play_final_boss_phase_transition_vfx(actual_e_idx, int(hit_res.get("prev_phase", 1)), int(hit_res.get("new_phase", 2)))
 						spawn_damage_number(epos + Vector2(0, -14), String(hit_res.get("floating_text", "НОВАЯ ФАЗА!")), Color(0.4, 0.95, 1.0), true)
+						var revived_st: Array[String] = _revive_ko_party_members(0.35, 0.25)
+						if not revived_st.is_empty():
+							AudioManager.play_sfx("heal")
+							log_parts.append("РЕЗОНАНС ПОДНЯЛ ОТРЯД!")
 					elif bool(hit_res.get("finisher_triggered", false)) and target_en.final_boss_controller != null:
 						AudioManager.play_sfx("part_break")
 						_play_final_boss_phase_transition_vfx(actual_e_idx, 4, 4)
@@ -4302,6 +4393,7 @@ func _handle_victory() -> void:
 			if enemy_boss_id == "":
 				enemy_boss_id = String(_battle_payload.get("boss_id", ""))
 
+			var had_mule_before: bool = SaveManager.has_party_member("MULE")
 			var had_cock_before: bool = SaveManager.has_party_member("COCK")
 
 			# Trigger companion rescue pipeline (Issue #31 / ADR-002)
@@ -4322,10 +4414,10 @@ func _handle_victory() -> void:
 			elif enemy_boss_id == "boss_press" or cid == "MULE":
 				_end_title.text = (
 					"ХОЗЯИН МЕЛЬНИЦЫ ПОВЕРЖЕН! СЕКТОР 1 ЗАЧИЩЕН!"
-					if had_cock_before
+					if had_mule_before
 					else "ХОЗЯИН МЕЛЬНИЦЫ ПОВЕРЖЕН! ОСЁЛ M.U.L.E. СПАСЁН!"
 				)
-				_end_btn.text = "В СЕКТОР 2 ->" if had_cock_before else "СПАСТИ ОСЛА M.U.L.E. ->"
+				_end_btn.text = "В СЕКТОР 2 ->" if had_mule_before else "СПАСТИ ОСЛА M.U.L.E. ->"
 			elif enemy_boss_id == "boss_atamansha" or cid == "COCK":
 				_end_title.text = (
 					"АТАМАНША ПОВЕРЖЕНА! ПУТЬ К ШПИЛЮ ОТКРЫТ!"
@@ -4392,7 +4484,7 @@ func _handle_victory() -> void:
 
 				elif enemy_boss_id == "boss_press" or cid == "MULE":
 					var win_photo: String = "res://assets/photos/2-3a-press-boss-win.jpg" if ResourceLoader.exists("res://assets/photos/2-3a-press-boss-win.jpg") else photo_path
-					if had_cock_before:
+					if had_mule_before:
 						# Replay / NG+: advance directly to Sector 2 (no duplicate Trubadur Trio cutscene or battle)
 						EventBus.request_scene_change.emit(&"VIDEO", {
 							"video_path": "res://assets/videos/2-3a-press-boss-win.ogv",
@@ -4561,21 +4653,15 @@ func _handle_defeat() -> void:
 	if was_boss:
 		if p_phase == int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT) or enemy_boss_id == "boss_satellite":
 			def_art_path = "res://assets/photos/1-4a-cat-and-sputnik-fail.jpg"
-			if not ResourceLoader.exists(def_art_path):
-				def_art_path = "res://assets/photos/1-4a-cand-and-sputnik-fail.jpg"
 			defeat_custom_title = "СПЯЩИЙ СПУТНИК НЕЙТРАЛИЗОВАЛ ОТРЯД!"
 		elif enemy_boss_id == "boss_censor" or _is_final_boss_battle():
 			def_art_path = "res://assets/photos/5-4a-trubadur-fail.jpg"
 			defeat_custom_title = "КИБЕР-ТРУБАДУР ПОДАВИЛ СИГНАЛ БУНТАРЕЙ!"
 		elif enemy_boss_id == "boss_press" or current_sec == 1:
 			def_art_path = "res://assets/photos/2-3b-press-boss-fail.jpg"
-			if not ResourceLoader.exists(def_art_path):
-				def_art_path = "res://assets/photos/4b-press-boss-fail.jpg"
 			defeat_custom_title = "ТРЁХГОЛОВЫЙ ПРЕСС СОКРУШИЛ ОТРЯД!"
 		elif enemy_boss_id == "boss_atamansha" or current_sec == 2:
 			def_art_path = "res://assets/photos/3-2b-atamansha-boss-fail.jpg"
-			if not ResourceLoader.exists(def_art_path):
-				def_art_path = "res://assets/photos/6b-atamansha-boss-fail.jpg"
 			defeat_custom_title = "АТАМАНША РАЗОБРАЛА ВАШИ КОРПУСА НА МЕТАЛЛОЛОМ!"
 		else:
 			def_art_path = "res://assets/photos/4-2b-sputnik-boss-fail.jpg"

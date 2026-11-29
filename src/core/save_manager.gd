@@ -56,6 +56,7 @@ var run_enemies_defeated: int = 0
 var run_scrap_earned: int = 0
 var run_cores_earned: int = 0
 var last_victory_stats: Dictionary = {}
+var _run_triumph_awarded: bool = false
 
 func _detect_automated_test_mode() -> bool:
 	for arg: String in OS.get_cmdline_args():
@@ -236,12 +237,15 @@ func unlock_tape(tape_id: String) -> bool:
 		return true
 	return false
 
-func complete_epilogue_triumph() -> Dictionary:
+func complete_epilogue_triumph(force_increment_ng: bool = true) -> Dictionary:
 	var newly_unlocked: bool = false
 	if not unlocked_tapes.has("tape_bremen_triumph"):
 		unlocked_tapes.append("tape_bremen_triumph")
 		newly_unlocked = true
-	highest_ng_cycle += 1
+	if not _run_triumph_awarded:
+		if force_increment_ng:
+			highest_ng_cycle = maxi(highest_ng_cycle + 1, ng_cycle + 1)
+		_run_triumph_awarded = true
 	if story_progression != null:
 		story_progression.concert_hall_liberated = true
 		story_progression.set_phase(StoryProgressionData.StoryPhase.COMPLETED)
@@ -268,6 +272,7 @@ func get_meta_reward_mult() -> float:
 	return 1.0 + float(ng_cycle) * 0.30
 
 func advance_to_ng_plus_cycle() -> void:
+	_run_triumph_awarded = false
 	ng_cycle += 1
 	highest_ng_cycle = maxi(highest_ng_cycle, ng_cycle)
 	current_sector = 1
@@ -289,6 +294,7 @@ func advance_to_ng_plus_cycle() -> void:
 
 func start_new_run(custom_seed: int = -1) -> void:
 	DataCatalog.ensure_loaded()
+	_run_triumph_awarded = false
 	if custom_seed > 0:
 		run_seed = custom_seed
 	else:
@@ -568,27 +574,40 @@ func jump_to_boss_battle(target_sector: int = -1) -> Dictionary:
 	if not has_active_run or party.is_empty():
 		start_new_run()
 
+	var is_prologue_jump: bool = (target_sector == 0)
 	var previous_sector: int = current_sector
-	var sec: int = clampi(target_sector if target_sector > 0 else current_sector, 1, 4)
+	var sec: int = 1 if is_prologue_jump else clampi(target_sector if target_sector > 0 else current_sector, 1, 4)
 	current_sector = sec
 
-	if (target_sector == 1 or sec == 1) and party.size() > 2:
-		party = DataCatalog.create_starting_party()
+	if is_prologue_jump:
+		if story_progression == null:
+			story_progression = StoryProgressionData.new()
+		story_progression.set_phase(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT, true)
+		party.clear()
+		var felix_solo: CatMechInstance = DataCatalog.create_cat_instance("FELIX")
+		if felix_solo != null:
+			party.append(felix_solo)
 		_apply_meta_and_tape_bonuses_to_party()
-	elif (target_sector == 2 or sec == 2) and has_party_member("COCK"):
-		var filtered: Array[CatMechInstance] = []
-		for c: CatMechInstance in party:
-			if String(c.cat_id) != "COCK":
-				filtered.append(c)
-		party = filtered
+	else:
+		if story_progression != null and story_progression.current_phase == StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT:
+			story_progression.set_phase(StoryProgressionData.StoryPhase.CYCLE_1_DUO, true)
+		if (target_sector == 1 or sec == 1) and party.size() != 2:
+			party = DataCatalog.create_starting_party()
+			_apply_meta_and_tape_bonuses_to_party()
+		elif (target_sector == 2 or sec == 2) and has_party_member("COCK"):
+			var filtered: Array[CatMechInstance] = []
+			for c: CatMechInstance in party:
+				if String(c.cat_id) != "COCK":
+					filtered.append(c)
+			party = filtered
 
-	if current_sector >= 2:
-		recruit_cat("MULE")
-	if current_sector >= 3:
-		recruit_cat("COCK")
-		if story_progression != null:
-			for ft: int in [1, 2, 3]:
-				story_progression.unlock_fusion_tier(ft)
+		if current_sector >= 2:
+			recruit_cat("MULE")
+		if current_sector >= 3:
+			recruit_cat("COCK")
+			if story_progression != null:
+				for ft: int in [1, 2, 3]:
+					story_progression.unlock_fusion_tier(ft)
 
 	for cat: CatMechInstance in party:
 		cat.reset_combat_statuses()
@@ -597,17 +616,17 @@ func jump_to_boss_battle(target_sector: int = -1) -> Dictionary:
 			if part != null:
 				part.repair_full()
 
-	if map_graph.is_empty() or previous_sector != current_sector or target_sector > 0:
+	if map_graph.is_empty() or previous_sector != current_sector or target_sector >= 0:
 		completed_node_ids.clear()
 		var phase_val: int = int(story_progression.current_phase) if story_progression != null else -1
 		map_graph = MapGenerator.generate_sector_dag(run_seed, current_sector, -1, phase_val)
 
 	var boss_node_id: int = 0
-	var boss_floor: int = MapGenerator.TOTAL_FLOORS
+	var boss_floor: int = MapGenerator.SHORTENED_FLOORS if (is_prologue_jump or current_sector >= 3) else MapGenerator.TOTAL_FLOORS
 	for node_dict: Dictionary in map_graph:
 		if String(node_dict.get("type", "")) == "BOSS":
 			boss_node_id = int(node_dict["id"])
-			boss_floor = int(node_dict.get("floor", MapGenerator.TOTAL_FLOORS))
+			boss_floor = int(node_dict.get("floor", boss_floor))
 			break
 
 	current_floor = boss_floor
@@ -619,29 +638,39 @@ func jump_to_boss_battle(target_sector: int = -1) -> Dictionary:
 	save_run()
 
 	var dtl_sec: int = clampi(current_sector, 1, 3)
-	var prelude_path: String = "res://data/dialogues/boss_prelude_sector" + str(dtl_sec) + ".dtl"
+	var prelude_path: String = (
+		"res://data/dialogues/boss_prelude_sputnik_solo.dtl"
+		if is_prologue_jump
+		else ("res://data/dialogues/boss_prelude_sector" + str(dtl_sec) + ".dtl")
+	)
 	var boss_titles: Dictionary = {
+		0: "ПРОЛОГ // БОСС: СПЯЩИЙ СПУТНИК",
 		1: "МЕЛЬНИЦА СВАЛКИ // ХОЗЯИН ОСЛА (ТРЁХГОЛОВЫЙ ПРЕСС)",
 		2: "ПРИТОН РАЗБОЙНИКОВ // ПЕТУХ И СУП АТАМАНШИ",
 		3: "ШПИЛЬ БРЕМЕН-4 // КИБЕР-ТРУБАДУР (ФИНАЛЬНЫЙ БОСС)",
 		4: "ШПИЛЬ БРЕМЕН-4 // КИБЕР-ТРУБАДУР (ФИНАЛЬНЫЙ БОСС)"
 	}
 	var boss_btns: Dictionary = {
+		0: "РАЗБУДИТЬ НАДЗИРАТЕЛЯ (В БОЙ) ->",
 		1: "В БОЙ ЗА СПАСЕНИЕ ОСЛА ->",
 		2: "В БОЙ ЗА СПАСЕНИЕ ПЕТУХА ->",
 		3: "НАЧАТЬ ФИНАЛЬНЫЙ БАТТЛ КВАРТЕТА ->",
 		4: "НАЧАТЬ ФИНАЛЬНЫЙ БАТТЛ КВАРТЕТА ->"
 	}
 	var next_pl: Dictionary = {"node_id": boss_node_id, "node_type": "BOSS"}
-	if current_sector >= 3:
+	if is_prologue_jump:
+		next_pl["boss_id"] = "boss_satellite"
+		next_pl["biome_theme"] = "BLUE"
+	elif current_sector >= 3:
 		next_pl["boss_id"] = "boss_censor"
 		next_pl["biome_theme"] = "BLUE"
+	var title_key: int = 0 if is_prologue_jump else current_sector
 	var payload: Dictionary = {
 		"timeline": prelude_path,
 		"next_scene": &"BATTLE",
 		"next_payload": next_pl,
-		"title": String(boss_titles.get(current_sector, "БОЕВАЯ ТРЕВОГА")),
-		"continue_text": String(boss_btns.get(current_sector, "В БОЙ ->"))
+		"title": String(boss_titles.get(title_key, "БОЕВАЯ ТРЕВОГА")),
+		"continue_text": String(boss_btns.get(title_key, "В БОЙ ->"))
 	}
 	EventBus.node_selected.emit(boss_node_id, &"BOSS")
 	EventBus.request_scene_change.emit(&"EVENT", payload)
@@ -773,6 +802,7 @@ func complete_run_victory() -> Dictionary:
 
 	successful_evacuations += 1
 	add_meta_rewards(VICTORY_BONUS_SCRAP, VICTORY_BONUS_CORES)
+	complete_epilogue_triumph(true)
 	delete_run_save()
 
 	var stats: Dictionary = {
@@ -885,17 +915,7 @@ func hard_reset_all_progress() -> void:
 	if story_progression == null:
 		story_progression = StoryProgressionData.new()
 	story_progression.reset()
-	successful_evacuations = 0
-	highest_ng_cycle = 0
-	ng_cycle = 0
-	unlocked_perks.clear()
-	shuttle_upgrades = {
-		"hull_reinforce": 0,
-		"scrap_recycler": 0,
-		"harmonic_battery": 0
-	}
-	unlocked_tapes = ["tape_hardbass", "tape_blues", "tape_synth"]
-	equipped_tape_id = &"tape_hardbass"
+	_run_triumph_awarded = false
 
 	has_active_run = false
 	party.clear()

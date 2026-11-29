@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0octk60mn8yd"
-path="res://.godot/imported/4b-press-boss-fail.jpg-9f850839702571ca56cc5737719ae378.ctex"
+uid="uid://cyom1sn3rhl3k"
+path="res://.godot/imported/pwa_icon_512.png-6ad71297d18b97b5443fbec706258da1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/photos/4b-press-boss-fail.jpg"
-dest_files=["res://.godot/imported/4b-press-boss-fail.jpg-9f850839702571ca56cc5737719ae378.ctex"]
+source_file="res://assets/sprites/ui/pwa_icon_512.png"
+dest_files=["res://.godot/imported/pwa_icon_512.png-6ad71297d18b97b5443fbec706258da1.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

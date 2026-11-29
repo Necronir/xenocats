@@ -243,13 +243,6 @@ func _build_ui() -> void:
 				})
 			elif ResourceLoader.exists("res://assets/videos/1-1-start.ogv"):
 				EventBus.request_scene_change.emit(&"VIDEO", cat_video_payload)
-			elif ResourceLoader.exists("res://assets/videos/1-cat.ogv"):
-				EventBus.request_scene_change.emit(&"VIDEO", {
-					"video_path": "res://assets/videos/1-cat.ogv",
-					"title": "FELIX — СЕРВИСНЫЙ ЮНИТ-МУЗЫКАНТ",
-					"next_scene": &"EVENT",
-					"next_payload": cat_dtl_payload
-				})
 			else:
 				EventBus.request_scene_change.emit(&"EVENT", cat_dtl_payload)
 		else:

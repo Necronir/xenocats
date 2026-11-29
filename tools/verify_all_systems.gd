@@ -292,7 +292,7 @@ func _ready() -> void:
 	# Test VideoPlayerScene with Video Stream
 	var vid_scene: VideoPlayerScene = vid_packed.instantiate() as VideoPlayerScene
 	vid_scene.setup_video({
-		"video_path": "res://assets/videos/1-cat.ogv",
+		"video_path": "res://assets/videos/1-1-start.ogv",
 		"title": "ТЕСТОВОЕ ВИДЕО",
 		"next_scene": &"HUB",
 		"next_payload": {}
@@ -3050,6 +3050,11 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	# Verify scene integrations: CombatArena (sectors 1..4), HubScene, MapScene (sector 4 + parallax)
+	assert(
+		BiomeBackground.biome_id_for_sector(1, int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT)) == BiomeBackground.BIOME_SECTOR_3,
+		"Prologue Sector 1 must resolve to BIOME_SECTOR_3 (Blue Spire)"
+	)
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET)
 	var combat_packed_60: PackedScene = load("res://src/combat/combat_arena.tscn") as PackedScene
 	for sec_idx: int in [1, 2, 3, 4]:
 		SaveManager.start_new_run(1000 + sec_idx)
@@ -4504,6 +4509,156 @@ func _ready() -> void:
 	await get_tree().process_frame
 
 	print("[37] Issue #81: Unified Story Loop, Cyber-Trubadur Visuals & Replay verified OK")
+
+	# =========================================================================
+	# [38] Release 1.0.0 Readiness Fixes
+	# =========================================================================
+	print("\n--- [38] VERIFYING RELEASE 1.0.0 READINESS FIXES ---")
+
+	# 38.1 complete_run_victory() unlocks tape_bremen_triumph, concert_hall_liberated, and NG+ without double-increment in Epilogue
+	SaveManager.hard_reset_all_progress()
+	assert(not SaveManager.unlocked_tapes.has("tape_bremen_triumph"), "Fresh profile must not have tape_bremen_triumph")
+	assert(SaveManager.highest_ng_cycle == 0, "Fresh profile must start with highest_ng_cycle == 0")
+	SaveManager.start_new_run(3801)
+	var v_stats_38: Dictionary = SaveManager.complete_run_victory()
+	assert(SaveManager.unlocked_tapes.has("tape_bremen_triumph"), "complete_run_victory must unlock tape_bremen_triumph immediately")
+	assert(SaveManager.story_progression.concert_hall_liberated, "complete_run_victory must mark concert_hall_liberated")
+	assert(SaveManager.highest_ng_cycle == 1, "complete_run_victory must increment highest_ng_cycle to 1")
+	assert(not SaveManager.has_active_run and not FileAccess.file_exists(SaveManager.RUN_SAVE_PATH), "complete_run_victory must clear current_run.json")
+
+	var ep_38: EpilogueScene = (load("res://src/epilogue/epilogue_scene.tscn") as PackedScene).instantiate() as EpilogueScene
+	ep_38.setup_epilogue({"act": 2, "source": "final_boss_victory", "victory_stats": v_stats_38})
+	add_child(ep_38)
+	await get_tree().process_frame
+	assert(SaveManager.highest_ng_cycle == 1, "Entering Epilogue Act 2 right after complete_run_victory must NOT double-increment highest_ng_cycle")
+
+	# 38.2 Epilogue Act 2 ignores stray mouse clicks & respects _act_input_lock_timer
+	var lmb_ev: InputEventMouseButton = InputEventMouseButton.new()
+	lmb_ev.button_index = MOUSE_BUTTON_LEFT
+	lmb_ev.pressed = true
+	ep_38._unhandled_input(lmb_ev)
+	assert(ep_38.get_current_act() == EpilogueScene.Act.CONCERT, "Stray left click during Epilogue CONCERT must not skip credits")
+	var space_ev: InputEventKey = InputEventKey.new()
+	space_ev.keycode = KEY_SPACE
+	space_ev.pressed = true
+	ep_38._unhandled_input(space_ev)
+	assert(ep_38.get_current_act() == EpilogueScene.Act.CONCERT, "Key press during _act_input_lock_timer must not skip CONCERT")
+	ep_38._act_input_lock_timer = 0.0
+	ep_38._unhandled_input(space_ev)
+	assert(ep_38.get_current_act() == EpilogueScene.Act.VICTORY_STATS, "Key press after lock expires must advance CONCERT to VICTORY_STATS")
+	ep_38.queue_free()
+	await get_tree().process_frame
+
+	# 38.3 EventScene._on_continue_pressed() must NOT recreate current_run.json when has_active_run == false
+	SaveManager.delete_run_save()
+	assert(not SaveManager.has_active_run and not FileAccess.file_exists(SaveManager.RUN_SAVE_PATH), "Run save must be absent before post-victory EventScene")
+	var ev_38: EventScene = (load("res://src/event/event_scene.tscn") as PackedScene).instantiate() as EventScene
+	ev_38.setup_event({"timeline": "res://data/dialogues/boss_postlude_sector3.dtl", "next_scene": &"HUB", "next_payload": {}})
+	add_child(ev_38)
+	await get_tree().process_frame
+	var cap_ev_38: Array[StringName] = [&""]
+	var cb_ev_38: Callable = func(sn: StringName, _pl: Dictionary) -> void:
+		cap_ev_38[0] = sn
+	EventBus.request_scene_change.connect(cb_ev_38)
+	ev_38._on_continue_pressed()
+	EventBus.request_scene_change.disconnect(cb_ev_38)
+	assert(cap_ev_38[0] == &"HUB", "Post-victory EventScene must proceed to next_scene")
+	assert(not SaveManager.has_active_run and not FileAccess.file_exists(SaveManager.RUN_SAVE_PATH), "Post-victory EventScene must NOT recreate current_run.json")
+	ev_38.queue_free()
+	await get_tree().process_frame
+
+	# 38.4 Final Boss NG+ HP scaling + KO anti-softlock (no false ejection & revive button + phase break auto-revive)
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.COMPLETED)
+	SaveManager.start_new_run(3804)
+	SaveManager.ng_cycle = 2
+	SaveManager.current_sector = 3
+	var arena_38: CombatArena = (load("res://src/combat/combat_arena.tscn") as PackedScene).instantiate() as CombatArena
+	arena_38.mid_battle_dialogue_enabled = false
+	arena_38.setup_battle({"node_id": 384, "node_type": "BOSS", "boss_id": "boss_censor", "biome_theme": "BLUE"})
+	add_child(arena_38)
+	await get_tree().process_frame
+	assert(not arena_38._bg_rect.visible, "Final Boss arena must display parallax BiomeBackground instead of static _bg_rect")
+	assert(arena_38._biome_bg != null and arena_38._biome_bg.get_biome_id() == BiomeBackground.BIOME_SECTOR_4, "Final Boss arena must use BIOME_SECTOR_4")
+	var fbc_38: FinalBossController = arena_38._enemies[0].final_boss_controller
+	assert(fbc_38 != null, "Final Boss must have FinalBossController")
+	var expected_p1_hp: int = int(round(150.0 * SaveManager.get_enemy_hp_mult()))
+	assert(fbc_38.get_current_max_hp() == expected_p1_hp, "Final Boss NG+2 Phase 1 HP must scale to " + str(expected_p1_hp))
+
+	# Knock out HOUND -> recruited IDs still include HOUND so no false ejection; revive button appears and revives
+	arena_38._party[1].body_part.current_hp = 0
+	assert(not arena_38._party[1].is_alive(), "HOUND must be KO for test")
+	assert(arena_38._get_recruited_party_ids().has(&"HOUND"), "Recruited party IDs must retain KO members for phase gate check")
+	arena_38._begin_player_turn(0)
+	var found_revive_btn: Button = null
+	for ch_38: Node in arena_38._action_box.get_children():
+		if ch_38 is Button and ch_38.name == "FinalBossReviveButton":
+			found_revive_btn = ch_38 as Button
+			break
+	assert(found_revive_btn != null, "FinalBossReviveButton must appear in _begin_player_turn when an ally is KO")
+	var revived_list: Array[String] = arena_38._revive_ko_party_members(0.35, 0.25)
+	assert(revived_list.size() == 1 and arena_38._party[1].is_alive(), "_revive_ko_party_members must revive KO HOUND")
+	arena_38.queue_free()
+	await get_tree().process_frame
+
+	# 38.5 had_mule_before skips duplicate MULE rescue after Sector 2 wipe
+	SaveManager.hard_reset_all_progress()
+	SaveManager.set_story_phase(StoryProgressionData.StoryPhase.CYCLE_2_TRIO)
+	SaveManager.start_new_run(3805)
+	assert(SaveManager.has_party_member("MULE") and not SaveManager.has_party_member("COCK"), "CYCLE_2_TRIO run must have MULE without COCK")
+	var press_38: CombatArena = (load("res://src/combat/combat_arena.tscn") as PackedScene).instantiate() as CombatArena
+	press_38.setup_battle({"node_id": 385, "node_type": "BOSS", "boss_id": "boss_press", "biome_theme": "YELLOW"})
+	add_child(press_38)
+	await get_tree().process_frame
+	press_38._enemies[0].body_part.current_hp = 0
+	press_38._handle_victory()
+	var cap_38_mule: Array[Dictionary] = [{}]
+	var cb_38_mule: Callable = func(_sn: StringName, sp: Dictionary) -> void:
+		cap_38_mule[0] = sp
+	EventBus.request_scene_change.connect(cb_38_mule)
+	press_38._end_btn.pressed.emit()
+	EventBus.request_scene_change.disconnect(cb_38_mule)
+	assert(cap_38_mule[0].get("next_scene", &"") == &"MAP" and String(cap_38_mule[0].get("action_on_complete", "")) == "advance_sector", "Press victory when MULE already recruited must advance directly to Sector 2")
+	press_38.queue_free()
+	await get_tree().process_frame
+
+	# 38.6 Dialogue SFX integrity (no missing qte_hit.wav)
+	for dtl_38: String in [
+		"res://data/dialogues/boss_postlude_sputnik_solo.dtl",
+		"res://data/dialogues/boss_postlude_trubadur_trio.dtl",
+		"res://data/dialogues/boss_postlude_trubadur_quartet.dtl"
+	]:
+		var dtl_txt: String = FileAccess.get_file_as_string(dtl_38)
+		assert(not dtl_txt.contains("qte_hit.wav"), "Broken qte_hit.wav reference must not remain in " + dtl_38)
+	assert(ResourceLoader.exists("res://assets/audio/sfx/qte_perfect.wav"), "qte_perfect.wav must exist")
+
+	# 38.7 Export config & PWA icons + DevMenuBar Prologue/Final buttons
+	var exp_txt_38: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	assert(exp_txt_38.contains("product_version=\"1.0.0\""), "Windows export preset must specify product_version 1.0.0")
+	assert(exp_txt_38.contains("tools/verify_all_systems.gd"), "Export presets must exclude test scripts from release .pck")
+	for pwa_icon: String in [
+		"res://assets/sprites/ui/pwa_icon_144.png",
+		"res://assets/sprites/ui/pwa_icon_180.png",
+		"res://assets/sprites/ui/pwa_icon_512.png"
+	]:
+		assert(exp_txt_38.contains(pwa_icon), "export_presets.cfg must reference " + pwa_icon)
+		assert(ResourceLoader.exists(pwa_icon), "PWA icon must exist: " + pwa_icon)
+
+	var dev_bar_38: DevMenuBar = DevMenuBar.new()
+	add_child(dev_bar_38)
+	await get_tree().process_frame
+	var cap_dev_38: Array[Dictionary] = [{}]
+	var cb_dev_38: Callable = func(_sn: StringName, sp: Dictionary) -> void:
+		cap_dev_38[0] = sp
+	EventBus.request_scene_change.connect(cb_dev_38)
+	dev_bar_38._boss3_btn.pressed.emit()
+	assert(String((cap_dev_38[0].get("next_payload", {}) as Dictionary).get("boss_id", "")) == "boss_satellite", "DevMenuBar _boss3_btn must jump to Prologue boss_satellite")
+	dev_bar_38._boss4_btn.pressed.emit()
+	assert(String((cap_dev_38[0].get("next_payload", {}) as Dictionary).get("boss_id", "")) == "boss_censor", "DevMenuBar _boss4_btn must jump to Final boss_censor")
+	EventBus.request_scene_change.disconnect(cb_dev_38)
+	dev_bar_38.queue_free()
+	await get_tree().process_frame
+
+	print("[38] Release 1.0.0 Readiness Fixes verified OK")
 
 	AudioManager.stop_music()
 	await get_tree().process_frame

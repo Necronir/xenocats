@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://s4ex3aucmi26"
-path="res://.godot/imported/6b-atamansha-boss-fail.jpg-d8ab9e7e10f987995f11c8141d9e2163.ctex"
+uid="uid://croa6bgrixhus"
+path="res://.godot/imported/pwa_icon_180.png-1e9c061e09cd22d158d9c8154e5f2ad1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/photos/6b-atamansha-boss-fail.jpg"
-dest_files=["res://.godot/imported/6b-atamansha-boss-fail.jpg-d8ab9e7e10f987995f11c8141d9e2163.ctex"]
+source_file="res://assets/sprites/ui/pwa_icon_180.png"
+dest_files=["res://.godot/imported/pwa_icon_180.png-1e9c061e09cd22d158d9c8154e5f2ad1.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

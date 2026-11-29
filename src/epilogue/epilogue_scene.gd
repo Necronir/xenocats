@@ -51,6 +51,9 @@ var _beat_timer: float = 0.0
 var _pyro_timer: float = 0.0
 var _is_concert_active: bool = false
 var _skip_to_hub_btn: Button = null
+var _act_input_lock_timer: float = 0.0
+
+const ACT_INPUT_LOCK_SEC: float = 1.2
 
 # --- Состояние Акта 3: Финальная статистика после титров ---
 var _act3_root: Control = null
@@ -747,11 +750,15 @@ func start_act_2_concert() -> void:
 	if _act3_root != null:
 		_act3_root.visible = false
 	_is_concert_active = true
+	_act_input_lock_timer = ACT_INPUT_LOCK_SEC
 	_credits_scroll_y = 360.0
 	_credits_layer.position.y = _credits_scroll_y
 
-	# Разблокировка наград в SaveManager (tape_bremen_triumph, highest_ng_cycle += 1, concert_hall_liberated)
-	SaveManager.complete_epilogue_triumph()
+	# Разблокировка наград в SaveManager (без двойного инкремента после complete_run_victory)
+	if not SaveManager._run_triumph_awarded:
+		SaveManager.complete_epilogue_triumph()
+	else:
+		SaveManager._run_triumph_awarded = false
 
 	# Воспроизведение 4-трековой полифонической композиции (Гитара + Ударные + Бас + Синтезатор)
 	AudioManager.play_story_stage(4)
@@ -766,6 +773,8 @@ func _trigger_pyrotechnics() -> void:
 		cannon.emitting = true
 
 func _process(delta: float) -> void:
+	if _act_input_lock_timer > 0.0:
+		_act_input_lock_timer = maxf(0.0, _act_input_lock_timer - delta)
 	if current_act != Act.CONCERT or not _is_concert_active:
 		return
 
@@ -827,26 +836,32 @@ func _on_lighting_canvas_draw() -> void:
 			_lighting_canvas.draw_colored_polygon(beam_poly, draw_col)
 
 func _unhandled_input(event: InputEvent) -> void:
-	var should_advance: bool = false
-	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
-		should_advance = true
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
-		should_advance = true
-	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_START]:
-		should_advance = true
-	elif event is InputEventScreenTouch and event.pressed:
-		should_advance = true
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		should_advance = true
+	if _active_video_overlay != null and is_instance_valid(_active_video_overlay):
+		return
 
-	if should_advance:
-		if current_act == Act.CABIN:
+	var is_key_or_pad_advance: bool = false
+	if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
+		is_key_or_pad_advance = true
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+		is_key_or_pad_advance = true
+	elif event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_START]:
+		is_key_or_pad_advance = true
+
+	var is_pointer_advance: bool = (
+		(event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+		or (event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
+	)
+
+	if current_act == Act.CABIN:
+		if is_key_or_pad_advance or is_pointer_advance:
 			advance_cabin_dialogue()
 			get_viewport().set_input_as_handled()
-		elif current_act == Act.CONCERT:
+	elif current_act == Act.CONCERT:
+		if is_key_or_pad_advance and _act_input_lock_timer <= 0.0:
 			start_act_3_victory_stats()
 			get_viewport().set_input_as_handled()
-		elif current_act == Act.VICTORY_STATS:
+	elif current_act == Act.VICTORY_STATS:
+		if (is_key_or_pad_advance or is_pointer_advance) and _act_input_lock_timer <= 0.0:
 			_on_return_to_hub()
 			get_viewport().set_input_as_handled()
 
@@ -946,6 +961,7 @@ func _build_act3_ui() -> void:
 func start_act_3_victory_stats() -> void:
 	current_act = Act.VICTORY_STATS
 	_is_concert_active = false
+	_act_input_lock_timer = ACT_INPUT_LOCK_SEC
 	if _act1_root != null:
 		_act1_root.visible = false
 	if _act2_root != null:
@@ -997,6 +1013,7 @@ func get_victory_stats_text() -> String:
 func _on_return_to_hub() -> void:
 	AudioManager.play_sfx("ui_click")
 	AudioManager.sync_music_to_party(SaveManager.party)
+	SaveManager._run_triumph_awarded = false
 	SaveManager.delete_run_save()
 	EventBus.request_scene_change.emit(&"HUB", {})
 

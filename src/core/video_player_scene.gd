@@ -181,7 +181,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch and event.pressed:
 		get_viewport().set_input_as_handled()
 		_on_skip_pressed()
-	elif event is InputEventMouseButton and event.pressed:
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
 		_on_skip_pressed()
 
 func _on_skip_pressed() -> void:
