@@ -2,14 +2,14 @@ class_name BossColoredSegment
 extends Resource
 
 ## BossColoredSegment: Управление цветными сегментами уязвимости финального босса (ADR-002, Issue #30)
-## 4 цветовых сегмента: Blue (Felix / Тир 1+), Red (Hound / Тир 1+), Yellow (Mule / Тир 2+), Green (Cock / Тир 3).
+## 4 цветовых сегмента: Blue (Felix / Тир 1+), Red (Hound / Тир 1+), Yellow (Mule / Тир 2+), Purple (Cock / Тир 3).
 ## Несовпадающие атаки наносят строго 0 урона с баннером "0! МУЗЫКА СЛИШКОМ СЛАБАЯ!" и диссонирующим SFX.
 
 enum AffinityColor {
 	BLUE = 1,
 	RED = 2,
 	YELLOW = 3,
-	GREEN = 4
+	PURPLE = 4
 }
 
 @export var segment_id: StringName = &"segment_blue"
@@ -52,7 +52,7 @@ static func color_to_string(color: AffinityColor) -> String:
 		AffinityColor.BLUE: return "BLUE"
 		AffinityColor.RED: return "RED"
 		AffinityColor.YELLOW: return "YELLOW"
-		AffinityColor.GREEN: return "GREEN"
+		AffinityColor.PURPLE: return "PURPLE"
 	return "BLUE"
 
 static func string_to_color(str_val: String) -> AffinityColor:
@@ -60,7 +60,7 @@ static func string_to_color(str_val: String) -> AffinityColor:
 		"BLUE": return AffinityColor.BLUE
 		"RED": return AffinityColor.RED
 		"YELLOW": return AffinityColor.YELLOW
-		"GREEN": return AffinityColor.GREEN
+		"PURPLE", "GREEN": return AffinityColor.PURPLE
 	return AffinityColor.BLUE
 
 static func color_to_russian(color: AffinityColor) -> String:
@@ -68,7 +68,7 @@ static func color_to_russian(color: AffinityColor) -> String:
 		AffinityColor.BLUE: return "Синий (Гитара / FELIX)"
 		AffinityColor.RED: return "Красный (Ударные / HOUND)"
 		AffinityColor.YELLOW: return "Жёлтый (Бас / MULE)"
-		AffinityColor.GREEN: return "Зелёный (Синтезатор / COCK)"
+		AffinityColor.PURPLE: return "Фиолетовый (Синтезатор / COCK)"
 	return "Синий"
 
 static func color_to_godot_color(color: AffinityColor) -> Color:
@@ -76,7 +76,7 @@ static func color_to_godot_color(color: AffinityColor) -> Color:
 		AffinityColor.BLUE: return Color(0.2, 0.7, 1.0)
 		AffinityColor.RED: return Color(1.0, 0.3, 0.3)
 		AffinityColor.YELLOW: return Color(1.0, 0.85, 0.2)
-		AffinityColor.GREEN: return Color(0.3, 0.95, 0.4)
+		AffinityColor.PURPLE: return Color(0.75, 0.35, 1.0)
 	return Color.WHITE
 
 static func get_hero_affinity_color(hero_id: StringName) -> AffinityColor:
@@ -84,7 +84,7 @@ static func get_hero_affinity_color(hero_id: StringName) -> AffinityColor:
 		"FELIX": return AffinityColor.BLUE
 		"HOUND": return AffinityColor.RED
 		"MULE": return AffinityColor.YELLOW
-		"COCK": return AffinityColor.GREEN
+		"COCK": return AffinityColor.PURPLE
 	return AffinityColor.BLUE
 
 static func get_color_hero(color: AffinityColor) -> StringName:
@@ -92,7 +92,7 @@ static func get_color_hero(color: AffinityColor) -> StringName:
 		AffinityColor.BLUE: return &"FELIX"
 		AffinityColor.RED: return &"HOUND"
 		AffinityColor.YELLOW: return &"MULE"
-		AffinityColor.GREEN: return &"COCK"
+		AffinityColor.PURPLE: return &"COCK"
 	return &"FELIX"
 
 static func get_fusion_colors(tier: int) -> Array[AffinityColor]:
@@ -102,7 +102,7 @@ static func get_fusion_colors(tier: int) -> Array[AffinityColor]:
 		2: # ROBO_CATDOG_DONKEY (Felix + Hound + Mule)
 			return [AffinityColor.BLUE, AffinityColor.RED, AffinityColor.YELLOW]
 		3: # ROBO_MEGA_PYRAMID (Felix + Hound + Mule + Cock)
-			return [AffinityColor.BLUE, AffinityColor.RED, AffinityColor.YELLOW, AffinityColor.GREEN]
+			return [AffinityColor.BLUE, AffinityColor.RED, AffinityColor.YELLOW, AffinityColor.PURPLE]
 	return []
 
 static func get_fusion_members(tier: int) -> Array[StringName]:

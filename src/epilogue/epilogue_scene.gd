@@ -518,7 +518,7 @@ func _build_stage_lighting() -> void:
 		Color(0.25, 0.65, 1.0, 0.45), # Синий (Felix)
 		Color(1.0, 0.35, 0.35, 0.45), # Красный (Hound)
 		Color(1.0, 0.85, 0.25, 0.45), # Жёлтый (Mule)
-		Color(0.35, 1.0, 0.55, 0.45)  # Зелёный (Cock)
+		Color(0.75, 0.35, 1.0, 0.45)  # Фиолетовый (Cock)
 	]
 	var light_positions: Array[Vector2] = [
 		Vector2(110, 40),

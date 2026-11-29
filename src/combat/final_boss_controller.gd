@@ -2,7 +2,7 @@ class_name FinalBossController
 extends RefCounted
 
 ## FinalBossController: Архитектура 4-фазного финального босса в Шпиле Бремен-4 (ADR-002, Issue #30)
-## Управляет 4 цветовыми фазами (Blue -> Red -> Yellow -> Green),
+## Управляет 4 цветовыми фазами (Blue -> Red -> Yellow -> Purple),
 ## проверкой фазовых врат (Phase Gates) с требованием соответствующих тиров слияний,
 ## сюжетным катапультированием (Scripted Narrative Ejections) при неполном составе группы,
 ## и финальным 4-нотным QTE-добиванием (Ensemble Finisher: Felix -> Hound -> Mule -> Cock).
@@ -11,7 +11,7 @@ enum Phase {
 	PHASE_1_BLUE = 1,
 	PHASE_2_RED = 2,
 	PHASE_3_YELLOW = 3,
-	PHASE_4_GREEN = 4
+	PHASE_4_PURPLE = 4
 }
 
 var current_phase: Phase = Phase.PHASE_1_BLUE
@@ -59,11 +59,11 @@ func _init() -> void:
 		3,   # Required breaking tier (Tier 3 ROBO_MEGA_PYRAMID)
 		&"MULE"
 	)
-	# Фаза 4: Зелёный сектор (Уязвим: COCK / Тир 3 Слияние)
+	# Фаза 4: Фиолетовый сектор (Уязвим: COCK / Тир 3 Слияние)
 	segments[4] = BossColoredSegment.new(
-		&"segment_green",
-		"Зелёный синтезаторный фильтр",
-		BossColoredSegment.AffinityColor.GREEN,
+		&"segment_purple",
+		"Фиолетовый синтезаторный фильтр",
+		BossColoredSegment.AffinityColor.PURPLE,
 		260, # HP
 		50,  # Shield
 		5,   # Armor
@@ -231,7 +231,7 @@ func apply_attack(
 
 	# Если сегмент разрушен текущей атакой
 	if bool(res.get("just_broken", false)) or seg.current_hp <= 0:
-		if int(current_phase) < int(Phase.PHASE_4_GREEN):
+		if int(current_phase) < int(Phase.PHASE_4_PURPLE):
 			var gate_check: Dictionary = check_phase_gate(int(current_phase), party_members, fusion_tier)
 			if bool(gate_check.get("rejected", false)):
 				is_ejected = true
@@ -275,7 +275,7 @@ func apply_attack(
 			return res
 
 	# На 4-й фазе: если HP <= 1% от max_hp, также переключаем в Finisher
-	if current_phase == Phase.PHASE_4_GREEN and seg.current_hp <= maxi(1, int(float(seg.max_hp) * 0.01)):
+	if current_phase == Phase.PHASE_4_PURPLE and seg.current_hp <= maxi(1, int(float(seg.max_hp) * 0.01)):
 		is_finisher_ready = true
 		seg.current_hp = 1
 		res["finisher_triggered"] = true
@@ -304,7 +304,7 @@ static func get_finisher_beat_color(beat: int) -> Color:
 		1: return Color(0.2, 0.7, 1.0)
 		2: return Color(1.0, 0.3, 0.3)
 		3: return Color(1.0, 0.85, 0.2)
-		4: return Color(0.3, 0.95, 0.4)
+		4: return Color(0.75, 0.35, 1.0)
 	return Color.WHITE
 
 func start_finisher() -> void:
@@ -371,7 +371,7 @@ func trigger_destruction_vfx() -> Dictionary:
 			Color(0.2, 0.7, 1.0),
 			Color(1.0, 0.3, 0.3),
 			Color(1.0, 0.85, 0.2),
-			Color(0.3, 0.95, 0.4)
+			Color(0.75, 0.35, 1.0)
 		],
 		"sfx_main": "part_break",
 		"sfx_secondary": "pyramid_undock",
