@@ -3862,6 +3862,206 @@ func _ready() -> void:
 
 	print("[32] Issue #64: Dodge Box & QTE Timing Bar VFX verified OK")
 
+	# 33. Verify Issue #65: Map Node Icons & Routes, Garage Holographic Stand & Welding VFX, EventScene Typewriter & Ken Burns
+	print("\n--- [33] VERIFYING ISSUE #65: MAP UI, GARAGE HOLO STAND & DIALOGUE TYPEWRITER/KEN BURNS ---")
+
+	# 33.1 Verify 5 pixel-art map node icons exist, are 24x24, and are visually distinct
+	var node_icon_paths_65: Array[String] = [
+		"res://assets/sprites/ui/node_combat.png",
+		"res://assets/sprites/ui/node_elite.png",
+		"res://assets/sprites/ui/node_workshop.png",
+		"res://assets/sprites/ui/node_event.png",
+		"res://assets/sprites/ui/node_boss.png"
+	]
+	var seen_icon_bytes_65: Dictionary = {}
+	for nip_65: String in node_icon_paths_65:
+		assert(ResourceLoader.exists(nip_65), "Map node icon missing: " + nip_65)
+		var icon_tex_65: Texture2D = load(nip_65) as Texture2D
+		assert(icon_tex_65 != null and icon_tex_65.get_width() == 24 and icon_tex_65.get_height() == 24, "Map node icon must be 24x24: " + nip_65)
+		var icon_img_65: Image = icon_tex_65.get_image()
+		assert(icon_img_65 != null and not icon_img_65.is_empty(), "Map node icon image must not be empty: " + nip_65)
+		var bytes_key_65: String = Marshalls.raw_to_base64(icon_img_65.get_data())
+		assert(not seen_icon_bytes_65.has(bytes_key_65), "Map node icons must be visually distinct: " + nip_65)
+		seen_icon_bytes_65[bytes_key_65] = true
+
+	# 33.2 MapScene: Pixel icons on node buttons, animated route lines, pulsing party marker & gamepad nav
+	SaveManager.start_new_run(656565)
+	var map_packed_65: PackedScene = load("res://src/map/map_scene.tscn") as PackedScene
+	var map_65: MapScene = map_packed_65.instantiate() as MapScene
+	add_child(map_65)
+	await get_tree().process_frame
+
+	assert(not map_65._selectable_buttons.is_empty(), "MapScene must have selectable buttons")
+	var first_sel_btn_65: Button = map_65._selectable_buttons[0]
+	assert(first_sel_btn_65.icon != null, "Map node button must have pixel-art icon")
+	assert(first_sel_btn_65.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "Map node button icon must use TEXTURE_FILTER_NEAREST")
+	assert(map_65._marker_overlay != null and map_65._marker_overlay.is_inside_tree(), "MapScene must create MapMarkerOverlay")
+	var anim_t0_65: float = map_65._anim_time
+	map_65._process(0.15)
+	assert(map_65._anim_time > anim_t0_65 + 0.1, "MapScene _anim_time must advance during _process")
+
+	var paused_map_t_65: float = map_65._anim_time
+	get_tree().paused = true
+	for _pm65: int in range(3):
+		await get_tree().process_frame
+	assert(not map_65.can_process() and is_equal_approx(map_65._anim_time, paused_map_t_65), "MapScene animations must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	var target_nid_65: int = -1
+	for nd_65: Dictionary in SaveManager.map_graph:
+		if int(nd_65.get("floor", 0)) == 2:
+			target_nid_65 = int(nd_65["id"])
+			break
+	assert(target_nid_65 >= 0, "DAG must have floor 2 node")
+	SaveManager.current_node_id = target_nid_65
+	if not SaveManager.completed_node_ids.has(target_nid_65):
+		SaveManager.completed_node_ids.append(target_nid_65)
+	map_65._populate_map_nodes()
+	await get_tree().process_frame
+	assert(map_65.get_current_party_marker_pos().is_equal_approx(map_65._node_positions[target_nid_65] as Vector2), "Party marker pos must match current_node_id position")
+	var focus_owner_65: Control = map_65.get_viewport().gui_get_focus_owner()
+	if focus_owner_65 != null:
+		focus_owner_65.release_focus()
+	map_65._reclaim_map_focus()
+	assert(map_65.get_viewport().gui_get_focus_owner() in map_65._selectable_buttons, "_reclaim_map_focus must restore focus to selectable map node")
+
+	var rb_ev_65: InputEventJoypadButton = InputEventJoypadButton.new()
+	rb_ev_65.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	rb_ev_65.pressed = true
+	map_65._unhandled_input(rb_ev_65)
+	var lb_ev_65: InputEventJoypadButton = InputEventJoypadButton.new()
+	lb_ev_65.button_index = JOY_BUTTON_LEFT_SHOULDER
+	lb_ev_65.pressed = true
+	map_65._unhandled_input(lb_ev_65)
+	var y_ev_65: InputEventJoypadButton = InputEventJoypadButton.new()
+	y_ev_65.button_index = JOY_BUTTON_Y
+	y_ev_65.pressed = true
+	map_65._unhandled_input(y_ev_65)
+
+	map_65.queue_free()
+	await get_tree().process_frame
+
+	# 33.3 GarageScene: Holographic stand, blueprint grid, scanner beam, mount flash & welding sparks
+	SaveManager.start_new_run(656566)
+	SaveManager.run_scrap = 100
+	SaveManager.party[0].arms_part.current_hp = 5
+	SaveManager.spare_parts_inventory = [{"part_id": "titan_arms", "current_hp": 65}]
+	var garage_packed_65: PackedScene = load("res://src/garage/garage_scene.tscn") as PackedScene
+	var garage_65: GarageScene = garage_packed_65.instantiate() as GarageScene
+	add_child(garage_65)
+	await get_tree().process_frame
+
+	assert(garage_65._preview_ctrl != null and garage_65._holo_backdrop != null and garage_65._holo_scanner_overlay != null, "GarageScene must build holographic preview stand layers")
+	assert(garage_65._holo_scan_glow != null and garage_65._holo_scan_glow.material == ShaderLibrary.get_additive_material(), "Garage scanner glow must use BLEND_MODE_ADD")
+	assert(garage_65._vfx_layer != null and garage_65._vfx_layer.process_mode == Node.PROCESS_MODE_PAUSABLE, "GarageVFXLayer must be pause-safe")
+	var holo_t0_65: float = garage_65._holo_anim_time
+	var scan_p0_65: float = garage_65._scan_phase
+	garage_65._process(0.12)
+	assert(garage_65._holo_anim_time > holo_t0_65 and not is_equal_approx(garage_65._scan_phase, scan_p0_65), "Garage holographic scan must advance in _process")
+
+	var paused_holo_t_65: float = garage_65._holo_anim_time
+	get_tree().paused = true
+	for _pg65: int in range(3):
+		await get_tree().process_frame
+	assert(not garage_65.can_process() and is_equal_approx(garage_65._holo_anim_time, paused_holo_t_65), "Garage holographic animations must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	garage_65.trigger_part_vfx(int(PartData.PartSlot.ARMS), false)
+	assert(garage_65._mount_flash_alpha > 0.5, "trigger_part_vfx must activate mount flash")
+	assert(garage_65._vfx_layer.find_child("MountFlashGlow", true, false) != null, "trigger_part_vfx must spawn additive MountFlashGlow")
+	assert(garage_65._vfx_layer.find_child("WeldingSparks", true, false) != null, "trigger_part_vfx must spawn WeldingSparks CPUParticles2D")
+	assert(garage_65._welding_sparks.size() > 0, "trigger_part_vfx must populate welding spark streaks")
+	garage_65._process(0.6)
+	assert(is_equal_approx(garage_65._mount_flash_alpha, 0.0) and garage_65._welding_sparks.is_empty(), "Garage mount flash and sparks must decay cleanly")
+
+	# Equip spare part and repair damaged part -> verify VFX, outline, joints & focus reclaim
+	var eq_btn_65: Button = null
+	for inv_c_65: Node in garage_65._inventory_box.get_children():
+		if inv_c_65 is VBoxContainer:
+			for sub_65: Node in inv_c_65.get_children():
+				if sub_65 is Button and not (sub_65 as Button).disabled:
+					eq_btn_65 = sub_65 as Button
+					break
+	assert(eq_btn_65 != null, "Garage must have enabled equip button for titan_arms")
+	eq_btn_65.emit_signal("pressed")
+	await get_tree().process_frame
+	assert(garage_65._mount_flash_alpha > 0.5 and garage_65.get_highlighted_slot() == int(PartData.PartSlot.ARMS), "Equipping ARMS part must trigger flash and highlight ARMS slot")
+	assert(garage_65._preview_arms.material is ShaderMaterial and (garage_65._preview_arms.material as ShaderMaterial).shader == ShaderLibrary.get_outline_shader(), "ARMS outline must stay intact after equip")
+	assert(garage_65.get_viewport().gui_get_focus_owner() != null, "Garage focus must be reclaimed after equip")
+
+	# Repair damaged BODY part -> verify mount flash, HP repair, BODY highlight & focus reclaim
+	SaveManager.spare_parts_inventory = []
+	SaveManager.party[0].arms_part.repair_full()
+	SaveManager.party[0].legs_part.repair_full()
+	SaveManager.party[0].body_part.current_hp = 10
+	garage_65._refresh_view()
+	var rep_body_btn_65: Button = null
+	for det_c_65: Node in garage_65._cat_details_box.get_children():
+		if det_c_65 is VBoxContainer:
+			for sub_det_65: Node in det_c_65.get_children():
+				if sub_det_65 is Button and not (sub_det_65 as Button).disabled:
+					rep_body_btn_65 = sub_det_65 as Button
+					break
+		if rep_body_btn_65 != null:
+			break
+	assert(rep_body_btn_65 != null, "Garage must have enabled repair button for damaged BODY part")
+	rep_body_btn_65.emit_signal("pressed")
+	assert(garage_65.get_highlighted_slot() == int(PartData.PartSlot.BODY), "Repairing BODY part must highlight BODY slot immediately")
+	await get_tree().process_frame
+	assert(garage_65._mount_flash_alpha > 0.5, "Repairing BODY part must trigger mount flash")
+	assert(SaveManager.party[0].body_part.current_hp == SaveManager.party[0].body_part.get_max_hp(), "Repairing BODY part must restore full HP")
+	assert(garage_65.get_highlighted_slot() == int(PartData.PartSlot.BODY), "Repairing BODY part must keep BODY slot highlighted")
+	assert(garage_65.get_viewport().gui_get_focus_owner() != null, "Garage focus must be reclaimed after repair")
+
+	garage_65.queue_free()
+	await get_tree().process_frame
+
+	# 33.4 EventScene: Typewriter text reveal & Ken Burns illustration motion
+	var ev_packed_65: PackedScene = load("res://src/event/event_scene.tscn") as PackedScene
+	var ev_65: EventScene = ev_packed_65.instantiate() as EventScene
+	ev_65.setup_event({"timeline": "res://data/dialogues/story_intro_cat.dtl"})
+	add_child(ev_65)
+	await get_tree().process_frame
+
+	assert(ev_65._illustration_clip != null and ev_65._illustration_clip.clip_contents, "EventScene must clip illustration inside IllustrationClip for Ken Burns")
+	assert(ev_65._ken_burns_tween != null and ev_65._ken_burns_tween.is_valid(), "EventScene must start Ken Burns tween for illustration")
+	assert(ev_65.is_typewriter_active() and ev_65._dialogue_text.visible_ratio < 1.0, "EventScene must start typewriter reveal on dialogue render")
+
+	var kb_scale0: Vector2 = ev_65._illustration_rect.scale
+	await get_tree().create_timer(0.15, false).timeout
+	assert(not ev_65._illustration_rect.scale.is_equal_approx(kb_scale0), "Ken Burns tween must animate illustration scale over time")
+
+	var kb_paused_scale: Vector2 = ev_65._illustration_rect.scale
+	var tw_paused_ratio: float = ev_65._dialogue_text.visible_ratio
+	get_tree().paused = true
+	for _pe65: int in range(3):
+		await get_tree().process_frame
+	assert(ev_65._illustration_rect.scale.is_equal_approx(kb_paused_scale) and is_equal_approx(ev_65._dialogue_text.visible_ratio, tw_paused_ratio), "EventScene Ken Burns and typewriter tweens must freeze while SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	var cursor_before_65: int = ev_65._line_cursor
+	if not ev_65.is_typewriter_active():
+		ev_65._render_dialogue_state()
+	var adv_1_65: bool = ev_65._advance_dialogue_or_continue()
+	assert(adv_1_65 and not ev_65.is_typewriter_active() and is_equal_approx(ev_65._dialogue_text.visible_ratio, 1.0), "First advance during typewriter must complete text immediately")
+	assert(ev_65._line_cursor == cursor_before_65, "First advance completing typewriter must not skip to next line")
+
+	var adv_2_65: bool = ev_65._advance_dialogue_or_continue()
+	assert(adv_2_65 and ev_65._line_cursor == cursor_before_65 + 1, "Second advance after completed typewriter must advance to next line")
+	assert(ev_65.is_typewriter_active(), "Next line must start fresh typewriter reveal")
+	await get_tree().process_frame
+	assert(ev_65.get_viewport().gui_get_focus_owner() != null, "EventScene must automatically reclaim focus after advancing dialogue line")
+	ev_65._reclaim_choice_focus()
+	assert(ev_65.get_viewport().gui_get_focus_owner() != null, "EventScene must keep focus on next/choice/continue button")
+
+	ev_65.queue_free()
+	await get_tree().process_frame
+
+	print("[33] Issue #65: Map UI, Garage holographic stand & Dialogue typewriter/Ken Burns verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()

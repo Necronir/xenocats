@@ -1299,19 +1299,7 @@ def generate_ui_and_dodge() -> None:
     pulse.save(os.path.join(ui_dir, "bullet_pulse.png"))
 
     # Map node icons (24x24)
-    nodes = [
-        ("node_combat", (220, 75, 75, 255)),
-        ("node_elite", (240, 160, 40, 255)),
-        ("node_workshop", (70, 190, 240, 255)),
-        ("node_event", (180, 100, 240, 255)),
-        ("node_boss", (255, 40, 90, 255)),
-    ]
-    for nname, col in nodes:
-        ni = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
-        dn = ImageDraw.Draw(ni)
-        dn.rounded_rectangle([2, 2, 21, 21], radius=4, fill=(24, 28, 38, 255), outline=col, width=2)
-        dn.ellipse([7, 7, 16, 16], fill=col)
-        ni.save(os.path.join(ui_dir, f"{nname}.png"))
+    generate_map_node_icons(ui_dir)
 
     # Project Icon (64x64)
     icon = Image.new("RGBA", (64, 64), (18, 22, 32, 255))
@@ -1324,6 +1312,214 @@ def generate_ui_and_dodge() -> None:
     di.rectangle([22, 32, 28, 36], fill=(80, 255, 255, 255))
     di.rectangle([36, 32, 42, 36], fill=(80, 255, 255, 255))
     icon.save(os.path.join(PROJECT_DIR, "icon.png"))
+
+
+def _render_icon_grid(grid: list[str], palette: dict[str, tuple[int, int, int, int]]) -> Image.Image:
+    h = len(grid)
+    w = len(grid[0]) if h > 0 else 0
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = img.load()
+    outline_col = (14, 18, 28, 255)
+    filled: set[tuple[int, int]] = set()
+    for y, row in enumerate(grid):
+        for x, ch in enumerate(row):
+            if ch in palette:
+                px[x, y] = palette[ch]
+                filled.add((x, y))
+    for x, y in list(filled):
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in filled and grid[ny][nx] == ".":
+                px[nx, ny] = outline_col
+    return img
+
+
+def generate_map_node_icons(ui_dir: str) -> None:
+    os.makedirs(ui_dir, exist_ok=True)
+
+    # 1. Crossed swords (COMBAT)
+    combat_grid = [
+        "........................",
+        "..WW................WW..",
+        "..WLL..............LLW..",
+        "...WLL............LLW...",
+        "....WLL..........LLW....",
+        ".....WRL........LRW.....",
+        "......WRL......LRW......",
+        ".......WRL....LRW.......",
+        "........WRL..LRW........",
+        ".........WRLIRW.........",
+        "..........WRRW..........",
+        "..........WWWW..........",
+        ".........LRWWRL.........",
+        "........LRW..WRL........",
+        "......GGGW....WGGG......",
+        ".....GGGG......GGGG.....",
+        ".....DGG..DDDD..GGD.....",
+        "....HHH..........HHH....",
+        "...GHH............HHG...",
+        "..GG................GG..",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    combat_pal = {
+        "W": (245, 248, 255, 255),
+        "L": (190, 206, 228, 255),
+        "R": (228, 72, 78, 255),
+        "I": (255, 224, 180, 255),
+        "G": (244, 192, 64, 255),
+        "D": (166, 108, 32, 255),
+        "H": (132, 52, 52, 255),
+    }
+    _render_icon_grid(combat_grid, combat_pal).save(os.path.join(ui_dir, "node_combat.png"))
+
+    # 2. Skull (ELITE)
+    elite_grid = [
+        "........................",
+        "........................",
+        "........IIIIIIII........",
+        "......IIWWWWWWWWII......",
+        ".....IWWWWWWWWWWWWI.....",
+        "....IWWWWWWWWWWWWWSI....",
+        "....IWWWWWWWWWWWWSSI....",
+        "...IWWWWWSSSSSSWWWSSI...",
+        "...IWWKKKKKKKKKKKKSSI...",
+        "...IWKKEEEKKKKKEEEKSI...",
+        "...IWKKEEEKKKKKEEEKSI...",
+        "...IWWKKKKKNNKKKKKSSI...",
+        "....IWWSSSKNNKSSSSSI....",
+        "....IWWSSSKNNKSSSSSI....",
+        ".....IIISSSSSSSSIII.....",
+        "......IIITTTTITIII......",
+        "......IIKIKIKIKIII......",
+        ".......IIKIKIKIKII......",
+        "........SSSSSSSS........",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    elite_pal = {
+        "W": (252, 240, 212, 255),
+        "I": (232, 198, 138, 255),
+        "S": (182, 132, 72, 255),
+        "K": (26, 22, 34, 255),
+        "E": (255, 92, 38, 255),
+        "N": (58, 34, 42, 255),
+        "T": (245, 232, 196, 255),
+    }
+    _render_icon_grid(elite_grid, elite_pal).save(os.path.join(ui_dir, "node_elite.png"))
+
+    # 3. Wrench (WORKSHOP)
+    workshop_grid = [
+        "........................",
+        ".............WW.........",
+        "............WCCC........",
+        "...........WCC..CC......",
+        "...........CC....CC.....",
+        "...........CC.....CC....",
+        "...........CC....WWC....",
+        "............CCWWCCC.....",
+        "...........WCCCCCC......",
+        "..........WCCCCD........",
+        ".........WCCCCD.........",
+        "........WCCCCD..........",
+        ".......WCCCCD...........",
+        "......WCCCCD............",
+        ".....WCCCCD.............",
+        "....WCCCCD..............",
+        "...WCCCCD...............",
+        "..WCCCCD................",
+        "..CC.CC.................",
+        "..CC.CC.................",
+        "...CCC..................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    workshop_pal = {
+        "W": (222, 252, 255, 255),
+        "C": (82, 212, 248, 255),
+        "D": (42, 128, 176, 255),
+    }
+    _render_icon_grid(workshop_grid, workshop_pal).save(os.path.join(ui_dir, "node_workshop.png"))
+
+    # 4. Radio wave (EVENT)
+    event_grid = [
+        "........................",
+        "........................",
+        ".....PP..........PP.....",
+        "....PP............PP....",
+        "...PP...VV....VV...PP...",
+        "...P...VV......VV...P...",
+        "..PP..VV...WW...VV..PP..",
+        "..P...V...WCCW...V...P..",
+        "..P...V...WCCW...V...P..",
+        "..P...V....WW....V...P..",
+        "..PP..VV...MM...VV..PP..",
+        "...P...VV..MM..VV...P...",
+        "...PP...V..MM..V...PP...",
+        "....PP....MMMM....PP....",
+        ".....P....MSSM....P.....",
+        ".........MMSSMM.........",
+        ".........MMSSMM.........",
+        "........MMSSSSMM........",
+        "........MMSSSSMM........",
+        ".......MMMMMMMMMM.......",
+        ".......SSSSSSSSSS.......",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    event_pal = {
+        "W": (220, 252, 255, 255),
+        "C": (96, 228, 255, 255),
+        "V": (212, 134, 255, 255),
+        "P": (152, 76, 224, 255),
+        "M": (176, 152, 214, 255),
+        "S": (106, 84, 148, 255),
+    }
+    _render_icon_grid(event_grid, event_pal).save(os.path.join(ui_dir, "node_event.png"))
+
+    # 5. Boss crown (BOSS)
+    boss_grid = [
+        "........................",
+        "........................",
+        "...........RR...........",
+        "..........RWW...........",
+        "...RR......YY......RR...",
+        "..RWW......YY......WWR..",
+        "...GG.....YYYY.....GG...",
+        "...GGY....YYYY....YGG...",
+        "...GYY...YYYYYY...YYG...",
+        "...GYYY..YYRRYY..YYYG...",
+        "...GYYYYYYYYYYYYYYYYG...",
+        "...GYYYYYQQYYQQYYYYYG...",
+        "...GYYYYYYYYYYYYYYYYG...",
+        "...DGGGGGGGGGGGGGGGGD...",
+        "...DRRQQRRRRRRRRQQRRD...",
+        "...DGGGGGGGGGGGGGGGGD...",
+        "...DDDDDDDDDDDDDDDDDD...",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+    boss_pal = {
+        "W": (255, 246, 210, 255),
+        "Y": (252, 208, 68, 255),
+        "G": (224, 152, 34, 255),
+        "D": (148, 78, 24, 255),
+        "R": (244, 48, 92, 255),
+        "Q": (86, 242, 255, 255),
+    }
+    _render_icon_grid(boss_grid, boss_pal).save(os.path.join(ui_dir, "node_boss.png"))
 
 
 def _lerp_rgb(c0: tuple[int, int, int], c1: tuple[int, int, int], t: float) -> tuple[int, int, int]:
