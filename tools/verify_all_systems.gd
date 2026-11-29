@@ -1085,10 +1085,11 @@ func _ready() -> void:
 	assert(MapGenerator.get_sector_theme(1, int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT)) == "BLUE", "Sector theme for CYCLE_0 must be BLUE")
 	assert(MapGenerator.get_sector_floor_count(1, int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT)) == 7, "Sector floor count for CYCLE_0 must be 7")
 
-	# Canonical sequence: Green (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
+	# Canonical sequence: Purple (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
 	var dag_s1: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 1, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
-	assert(dag_s1[dag_s1.size() - 1]["floor"] == 15 and dag_s1[0]["theme"] == "GREEN", "Sector 1 must be 15 floors and GREEN theme")
-	assert(MapGenerator.get_sector_theme(1) == "GREEN", "Sector 1 default theme must be GREEN")
+	assert(dag_s1[dag_s1.size() - 1]["floor"] == 15 and dag_s1[0]["theme"] == "PURPLE", "Sector 1 must be 15 floors and PURPLE theme")
+	assert(MapGenerator.get_sector_theme(1) == "PURPLE", "Sector 1 default theme must be PURPLE")
+	assert(MapGenerator.get_sector_title(1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET)).find("Фиолетовый биом") != -1, "Sector 1 title must mention Фиолетовый биом")
 
 	var dag_s2: Array[Dictionary] = MapGenerator.generate_sector_dag(555, 2, -1, int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET))
 	assert(dag_s2[dag_s2.size() - 1]["floor"] == 15 and dag_s2[0]["theme"] == "YELLOW", "Sector 2 must be 15 floors and YELLOW theme")
@@ -1151,13 +1152,14 @@ func _ready() -> void:
 	# 16.3 Fusion attacks correctly deal multi-color damage corresponding to their constituent members
 	var seg_red: BossColoredSegment = BossColoredSegment.new(&"segment_red", "Красный глушитель", BossColoredSegment.AffinityColor.RED, 100, 0, 0, 2, &"HOUND")
 	var seg_yellow: BossColoredSegment = BossColoredSegment.new(&"segment_yellow", "Жёлтый цензор", BossColoredSegment.AffinityColor.YELLOW, 100, 0, 0, 3, &"MULE")
-	var seg_green: BossColoredSegment = BossColoredSegment.new(&"segment_green", "Зелёный фильтр", BossColoredSegment.AffinityColor.GREEN, 100, 0, 0, 3, &"COCK")
+	var seg_purple: BossColoredSegment = BossColoredSegment.new(&"segment_purple", "Фиолетовый фильтр", BossColoredSegment.AffinityColor.PURPLE, 100, 0, 0, 3, &"COCK")
+	assert(BossColoredSegment.string_to_color("GREEN") == BossColoredSegment.AffinityColor.PURPLE, "Legacy GREEN string must map to PURPLE")
 
 	# Tier 1 (ROBO_CATDOG): Blue + Red
 	assert(seg_blue.is_vulnerable_to(&"FELIX", 1) and seg_blue.is_vulnerable_to(&"HOUND", 1), "Tier 1 must damage Blue")
 	assert(seg_red.is_vulnerable_to(&"FELIX", 1) and seg_red.is_vulnerable_to(&"HOUND", 1), "Tier 1 must damage Red")
 	assert(not seg_yellow.is_vulnerable_to(&"FELIX", 1), "Tier 1 must NOT damage Yellow")
-	assert(not seg_green.is_vulnerable_to(&"FELIX", 1), "Tier 1 must NOT damage Green")
+	assert(not seg_purple.is_vulnerable_to(&"FELIX", 1), "Tier 1 must NOT damage Purple")
 
 	var t1_yellow_hit: Dictionary = seg_yellow.apply_damage(60, &"FELIX", 1)
 	assert(t1_yellow_hit["damage"] == 0 and t1_yellow_hit["immune"] and t1_yellow_hit["floating_text"] == "0! МУЗЫКА СЛИШКОМ СЛАБАЯ!", "Tier 1 on Yellow must deal 0 damage with weak music alert")
@@ -1166,19 +1168,19 @@ func _ready() -> void:
 	assert(seg_blue.is_vulnerable_to(&"FELIX", 2), "Tier 2 must damage Blue")
 	assert(seg_red.is_vulnerable_to(&"FELIX", 2), "Tier 2 must damage Red")
 	assert(seg_yellow.is_vulnerable_to(&"FELIX", 2), "Tier 2 must damage Yellow")
-	assert(not seg_green.is_vulnerable_to(&"FELIX", 2), "Tier 2 must NOT damage Green")
+	assert(not seg_purple.is_vulnerable_to(&"FELIX", 2), "Tier 2 must NOT damage Purple")
 
-	var t2_green_hit: Dictionary = seg_green.apply_damage(60, &"FELIX", 2)
-	assert(t2_green_hit["damage"] == 0 and t2_green_hit["immune"] and t2_green_hit["floating_text"] == "0! МУЗЫКА СЛИШКОМ СЛАБАЯ!", "Tier 2 on Green must deal 0 damage with weak music alert")
+	var t2_purple_hit: Dictionary = seg_purple.apply_damage(60, &"FELIX", 2)
+	assert(t2_purple_hit["damage"] == 0 and t2_purple_hit["immune"] and t2_purple_hit["floating_text"] == "0! МУЗЫКА СЛИШКОМ СЛАБАЯ!", "Tier 2 on Purple must deal 0 damage with weak music alert")
 
-	# Tier 3 (ROBO_MEGA_PYRAMID): Blue + Red + Yellow + Green (Universal spectral damage)
+	# Tier 3 (ROBO_MEGA_PYRAMID): Blue + Red + Yellow + Purple (Universal spectral damage)
 	assert(seg_blue.is_vulnerable_to(&"FELIX", 3), "Tier 3 must damage Blue")
 	assert(seg_red.is_vulnerable_to(&"FELIX", 3), "Tier 3 must damage Red")
 	assert(seg_yellow.is_vulnerable_to(&"FELIX", 3), "Tier 3 must damage Yellow")
-	assert(seg_green.is_vulnerable_to(&"FELIX", 3), "Tier 3 must damage Green")
+	assert(seg_purple.is_vulnerable_to(&"FELIX", 3), "Tier 3 must damage Purple")
 
-	var t3_green_hit: Dictionary = seg_green.apply_damage(45, &"FELIX", 3)
-	assert(t3_green_hit["damage"] == 45 and not t3_green_hit["immune"], "Tier 3 Mega-Pyramid must successfully damage Green")
+	var t3_purple_hit: Dictionary = seg_purple.apply_damage(45, &"FELIX", 3)
+	assert(t3_purple_hit["damage"] == 45 and not t3_purple_hit["immune"], "Tier 3 Mega-Pyramid must successfully damage Purple")
 
 	# 16.4 Phase gates enforce fusion requirements:
 	# - Phase 1 -> 2 requires Tier 1 (ROBO_CATDOG)
@@ -1228,10 +1230,10 @@ func _ready() -> void:
 
 	# 16.6 Phase 4 Finisher: Synchronized 4-note rhythmic QTE executing the full band chord to destroy the boss
 	var run3_boss: FinalBossController = FinalBossController.new()
-	run3_boss.current_phase = FinalBossController.Phase.PHASE_4_GREEN
-	var green_seg: BossColoredSegment = run3_boss.get_current_segment()
-	green_seg.shield = 0
-	green_seg.armor = 0
+	run3_boss.current_phase = FinalBossController.Phase.PHASE_4_PURPLE
+	var purple_seg: BossColoredSegment = run3_boss.get_current_segment()
+	purple_seg.shield = 0
+	purple_seg.armor = 0
 	var pre_finisher_hit: Dictionary = run3_boss.apply_attack(258, &"FELIX", 3, true, [&"FELIX", &"HOUND", &"MULE", &"COCK"])
 	assert(run3_boss.is_finisher_ready, "Boss in Phase 4 at <= 1% HP must transition to is_finisher_ready=true")
 	assert(pre_finisher_hit["finisher_triggered"] == true, "Finisher trigger flag must be set")
@@ -1308,7 +1310,7 @@ func _ready() -> void:
 	assert(SaveManager.party.size() == 2, "Starting party must have size 2 before Yellow boss")
 	assert(SaveManager.has_party_member("FELIX") and SaveManager.has_party_member("HOUND"), "Party must have Felix and Hound")
 	assert(not SaveManager.has_party_member("MULE"), "MULE must not be in party before Yellow boss rescue")
-	assert(not SaveManager.has_party_member("COCK"), "COCK must not be in party before Green boss rescue")
+	assert(not SaveManager.has_party_member("COCK"), "COCK must not be in party before Purple boss rescue")
 
 	# Damage a part to test 30% squad repair
 	var felix_inst: CatMechInstance = SaveManager.party[0]
@@ -1343,37 +1345,37 @@ func _ready() -> void:
 	assert(SaveManager.party.size() >= 3 and SaveManager.has_party_member("MULE"), "Next run must retain rescued MULE")
 	assert(SaveManager.is_fusion_tier_unlocked(CombatFusionController.FusionTier.ROBO_CATDOG_DONKEY), "Next run must retain ROBO_CATDOG_DONKEY unlock")
 
-	# Prepare for Green Biome Boss defeat: party has 3 members (Felix, Hound, Mule)
+	# Prepare for Purple Biome Boss defeat: party has 3 members (Felix, Hound, Mule)
 	if SaveManager.has_party_member("COCK"):
 		var filtered_cats: Array[CatMechInstance] = []
 		for c: CatMechInstance in SaveManager.party:
 			if String(c.cat_id) != "COCK":
 				filtered_cats.append(c)
 		SaveManager.party = filtered_cats
-	assert(SaveManager.party.size() == 3, "Party size must be 3 before Green boss")
-	assert(not SaveManager.has_party_member("COCK"), "COCK must not be in party before Green boss rescue")
+	assert(SaveManager.party.size() == 3, "Party size must be 3 before Purple boss")
+	assert(not SaveManager.has_party_member("COCK"), "COCK must not be in party before Purple boss rescue")
 
-	# Damage party to test squad repair on Green boss defeat
+	# Damage party to test squad repair on Purple boss defeat
 	SaveManager.party[1].arms_part.current_hp = 15
 	var hound_arms_damaged: int = SaveManager.party[1].arms_part.current_hp
 	var hound_arms_heal: int = int(float(SaveManager.party[1].arms_part.get_max_hp()) * 0.3)
 
-	# 17.5 Green Biome Boss Defeat -> Rescues C.O.C.K.
-	var green_res: Dictionary = SaveManager.handle_biome_boss_defeat("GREEN", "boss_atamansha")
-	assert(green_res["rescued"] == true, "Green boss defeat must rescue companion")
-	assert(green_res["companion_id"] == "COCK", "Green boss defeat must rescue COCK")
-	assert(green_res["timeline_id"] == "dialogic_rescue_cock", "Timeline must be dialogic_rescue_cock")
-	assert(green_res["timeline"] == cock_tl_path, "Timeline path mismatch")
+	# 17.5 Purple Biome Boss Defeat -> Rescues C.O.C.K.
+	var purple_res: Dictionary = SaveManager.handle_biome_boss_defeat("PURPLE", "boss_atamansha")
+	assert(purple_res["rescued"] == true, "Purple boss defeat must rescue companion")
+	assert(purple_res["companion_id"] == "COCK", "Purple boss defeat must rescue COCK")
+	assert(purple_res["timeline_id"] == "dialogic_rescue_cock", "Timeline must be dialogic_rescue_cock")
+	assert(purple_res["timeline"] == cock_tl_path, "Timeline path mismatch")
 
 	# Acceptance criteria check:
 	# - Unlocks COCK in SaveManager
 	assert(SaveManager.is_party_member_unlocked(&"COCK"), "COCK must be unlocked in SaveManager")
 	# - Rescued character is immediately instantiated via DataCatalog.create_cat_instance() and appended to active party
 	assert(SaveManager.has_party_member("COCK"), "COCK must be in active party")
-	# - Unit test verifies party size increments to 4 after Green boss
-	assert(SaveManager.party.size() == 4, "Party size must increment to 4 after Green boss defeat")
+	# - Unit test verifies party size increments to 4 after Purple boss
+	assert(SaveManager.party.size() == 4, "Party size must increment to 4 after Purple boss defeat")
 	# - Repair 30% HP across the squad
-	assert(SaveManager.party[1].arms_part.current_hp >= hound_arms_damaged + hound_arms_heal - 1, "Squad must receive 30% HP repair upon Green boss defeat")
+	assert(SaveManager.party[1].arms_part.current_hp >= hound_arms_damaged + hound_arms_heal - 1, "Squad must receive 30% HP repair upon Purple boss defeat")
 	# - Advance story phase in SaveManager
 	assert(int(SaveManager.get_story_phase()) >= int(StoryProgressionData.StoryPhase.CYCLE_3_QUARTET), "Story phase must advance in SaveManager")
 	# - Fusion tier ROBO_MEGA_PYRAMID unlocked
@@ -1994,7 +1996,7 @@ func _ready() -> void:
 	# 21.8 In Cycle 2 Sector 2, Boss is Atamansha (3-1-atamansha-boss-apperiance.jpg, boss_prelude_sector2.dtl)
 	SaveManager.advance_to_next_sector()
 	assert(SaveManager.current_sector == 2, "Must advance to Sector 2 (Bandit Den) for Cycle 2")
-	var atamansha_defeat_res: Dictionary = SaveManager.handle_biome_boss_defeat("GREEN", "boss_atamansha")
+	var atamansha_defeat_res: Dictionary = SaveManager.handle_biome_boss_defeat("PURPLE", "boss_atamansha")
 	assert(atamansha_defeat_res["companion_id"] == "COCK", "Atamansha defeat must rescue COCK")
 	assert(atamansha_defeat_res["photo_path"] == "res://assets/photos/3-2a-atamansha-boss-win.jpg", "Atamansha defeat must show 3-2a-atamansha-boss-win.jpg")
 	assert(atamansha_defeat_res["timeline_id"] == "dialogic_rescue_cock", "Must route to dialogic_rescue_cock")
@@ -3500,7 +3502,7 @@ func _ready() -> void:
 
 	var test_vfx_host_63: Node2D = Node2D.new()
 	add_child(test_vfx_host_63)
-	var f_burst_63: Node2D = CombatVFX.spawn_fusion_docking_burst(test_vfx_host_63, Vector2(112, 148), 3, [Color.CYAN, Color.RED, Color.YELLOW, Color.GREEN])
+	var f_burst_63: Node2D = CombatVFX.spawn_fusion_docking_burst(test_vfx_host_63, Vector2(112, 148), 3, [Color.CYAN, Color.RED, Color.YELLOW, Color(0.75, 0.35, 1.0)])
 	assert(f_burst_63 != null and f_burst_63.name == "FusionDockingBurst" and f_burst_63.process_mode == Node.PROCESS_MODE_PAUSABLE, "FusionDockingBurst must be pause-safe")
 	assert(f_burst_63.find_child("HarmonyBeamGlow", true, false) != null and f_burst_63.find_child("HarmonyBeamCore", true, false) != null, "FusionDockingBurst must spawn vertical harmony beam")
 	var sh_vfx_63: Node2D = CombatVFX.spawn_boss_shield_shatter(test_vfx_host_63, Vector2(455, 132), Color.CYAN, Color.RED, 18)
@@ -3595,7 +3597,7 @@ func _ready() -> void:
 	arena_63.queue_free()
 	await get_tree().process_frame
 
-	# 31.2 Final Boss 4 Color Phases Visuals (BLUE -> RED -> YELLOW -> GREEN), Shield Shatter & Immune Interference Wave
+	# 31.2 Final Boss 4 Color Phases Visuals (BLUE -> RED -> YELLOW -> PURPLE), Shield Shatter & Immune Interference Wave
 	SaveManager.start_new_run(636364)
 	for req_cat_63b: String in ["HOUND", "MULE", "COCK"]:
 		if not SaveManager.has_party_member(req_cat_63b):
@@ -3618,7 +3620,7 @@ func _ready() -> void:
 		BossColoredSegment.AffinityColor.BLUE,
 		BossColoredSegment.AffinityColor.RED,
 		BossColoredSegment.AffinityColor.YELLOW,
-		BossColoredSegment.AffinityColor.GREEN
+		BossColoredSegment.AffinityColor.PURPLE
 	]
 	for ph_idx_63: int in range(1, 5):
 		var ph_spec: Dictionary = fbc_63.get_phase_visual_spec(ph_idx_63)
@@ -3653,7 +3655,7 @@ func _ready() -> void:
 	assert(censor_body_63.material is ShaderMaterial and (censor_body_63.material as ShaderMaterial).shader == ShaderLibrary.get_glitch_shader(), "Immune hit must apply glitch_frequency.gdshader")
 	censor_arena_63._finish_sprite_transient_fx(censor_body_63)
 
-	# Transition Phase 1 (BLUE) -> Phase 2 (RED) -> Phase 3 (YELLOW) -> Phase 4 (GREEN) -> Finisher Ready
+	# Transition Phase 1 (BLUE) -> Phase 2 (RED) -> Phase 3 (YELLOW) -> Phase 4 (PURPLE) -> Finisher Ready
 	SaveManager.sync_gauge = 100
 	censor_arena_63._activate_fusion_tier(CombatFusionController.FusionTier.ROBO_MEGA_PYRAMID)
 	censor_arena_63.complete_fusion_docking_immediately(false)
@@ -3681,11 +3683,11 @@ func _ready() -> void:
 	fbc_63.get_current_segment().shield = 0
 	censor_arena_63._fusion_just_activated = true
 	censor_arena_63._on_qte_completed(1.2, "ОТЛИЧНО (x1.2)", 8)
-	assert(fbc_63.current_phase == FinalBossController.Phase.PHASE_4_GREEN, "Boss must transition from Phase 3 YELLOW to Phase 4 GREEN")
-	assert(aura_glow_63.modulate.g > 0.9 and aura_glow_63.modulate.r < 0.5, "Phase 4 aura must turn GREEN")
+	assert(fbc_63.current_phase == FinalBossController.Phase.PHASE_4_PURPLE, "Boss must transition from Phase 3 YELLOW to Phase 4 PURPLE")
+	assert(aura_glow_63.modulate.r > 0.6 and aura_glow_63.modulate.b > 0.9 and aura_glow_63.modulate.g < 0.5, "Phase 4 aura must turn PURPLE")
 	censor_arena_63._end_hitstop()
 
-	# Break Phase 4 -> Finisher ready shatters green shield & hides ShieldBubble
+	# Break Phase 4 -> Finisher ready shatters purple shield & hides ShieldBubble
 	fbc_63.get_current_segment().current_hp = 5
 	fbc_63.get_current_segment().shield = 0
 	censor_arena_63._fusion_just_activated = true

@@ -432,7 +432,7 @@ func _init_combat_entities() -> void:
 				chosen_boss_ed = DataCatalog.get_enemy("boss_satellite")
 			elif sec == 1 or th == "YELLOW":
 				chosen_boss_ed = DataCatalog.get_enemy("boss_press")
-			elif sec == 2 or th == "GREEN":
+			elif sec == 2 or th in ["PURPLE", "GREEN"]:
 				chosen_boss_ed = DataCatalog.get_enemy("boss_atamansha")
 			elif sec >= 3:
 				chosen_boss_ed = DataCatalog.get_enemy("boss_satellite")
@@ -1949,7 +1949,7 @@ func _build_final_boss_aura(root: Node2D, fbc: FinalBossController) -> Dictionar
 		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.BLUE),
 		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.RED),
 		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.YELLOW),
-		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.GREEN)
+		BossColoredSegment.color_to_godot_color(BossColoredSegment.AffinityColor.PURPLE)
 	]
 	var orbs: Array[Sprite2D] = []
 	for p_i: int in range(4):
@@ -4342,7 +4342,7 @@ func _handle_victory() -> void:
 						return
 
 					elif has_mule:
-						# 3.2 Cycle 1: Trio breaks 3 stations -> Green station ejects them -> wake up, go to Sector 2
+						# 3.2 Cycle 1: Trio breaks 3 stations -> Purple station ejects them -> wake up, go to Sector 2
 						var trio_dialogue_payload: Dictionary = {
 							"timeline": "res://data/dialogues/story_intro_trio.dtl",
 							"timeline_name": "story_intro_trio",
@@ -4646,7 +4646,7 @@ func _start_ensemble_finisher(target_en: EnemyInstance) -> void:
 		{"hero": &"FELIX", "name": "ФЕЛИКС", "inst": "СОЛО-ГИТАРА", "color": Color(0.2, 0.7, 1.0)},
 		{"hero": &"HOUND", "name": "ХАУНД", "inst": "УДАРНЫЕ", "color": Color(1.0, 0.3, 0.3)},
 		{"hero": &"MULE", "name": "МЬЮЛ", "inst": "БАС-ПАРТИЯ", "color": Color(1.0, 0.85, 0.2)},
-		{"hero": &"COCK", "name": "КОК", "inst": "СИНТЕЗАТОР", "color": Color(0.3, 0.95, 0.4)}
+		{"hero": &"COCK", "name": "КОК", "inst": "СИНТЕЗАТОР", "color": Color(0.75, 0.35, 1.0)}
 	]
 
 	var boss_pos: Vector2 = Vector2(480, 160)
@@ -4712,7 +4712,7 @@ func _start_ensemble_finisher(target_en: EnemyInstance) -> void:
 	AudioManager.play_sfx(String(vfx_data.get("sfx_secondary", "pyramid_undock")))
 	AudioManager.play_ensemble_theme()
 
-	for c: Color in vfx_data.get("spark_colors", [Color.CYAN, Color.RED, Color.YELLOW, Color.GREEN]):
+	for c: Color in vfx_data.get("spark_colors", [Color.CYAN, Color.RED, Color.YELLOW, Color(0.75, 0.35, 1.0)]):
 		_emit_spark_burst(boss_pos, 30)
 
 	spawn_damage_number(boss_pos + Vector2(0, -35), "ФИНАЛЬНЫЙ АККОРД: РЕВИЗОР ЭФИРА УНИЧТОЖЕН!", Color(0.35, 1.0, 0.6), true)

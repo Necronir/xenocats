@@ -14,7 +14,7 @@ hound (battle): Барабанный напор сокрушает Красны�
 [image path="res://assets/photos/5-3-trubadur-yellow.jpg"]
 mule (battle): Басовый слэп сминает Жёлтый генератор!
 [sound path="res://assets/audio/sfx/pyramid_siren.wav"]
-cock (battle): А теперь — синтезаторный импульс и перегрузка! Прощай, Зелёный генератор!
+cock (battle): А теперь — синтезаторный импульс и перегрузка! Прощай, Фиолетовый генератор!
 [sound path="res://assets/audio/sfx/part_break.wav"]
 [image path="res://assets/photos/5-4-trubadur-win.jpg"]
 trubadur (damaged): НЕ-Е-ЕТ! Все четыре станции уничтожены! Мой усилитель разбит... Живой звук победил искусственный автотюн!

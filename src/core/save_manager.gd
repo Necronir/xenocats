@@ -368,7 +368,7 @@ func repair_squad_percentage(ratio: float = 0.3) -> void:
 
 func rescue_companion(cat_id: String) -> Dictionary:
 	var cid_upper: String = cat_id.to_upper().strip_edges()
-	var theme: String = "YELLOW" if cid_upper == "MULE" else ("GREEN" if cid_upper == "COCK" else ("BLUE" if cid_upper == "HOUND" else ""))
+	var theme: String = "YELLOW" if cid_upper == "MULE" else ("PURPLE" if cid_upper == "COCK" else ("BLUE" if cid_upper == "HOUND" else ""))
 	var b_id: String = "boss_press" if cid_upper == "MULE" else ("boss_atamansha" if cid_upper == "COCK" else ("boss_satellite" if cid_upper == "HOUND" else ""))
 	return handle_biome_boss_defeat(theme, b_id)
 
@@ -383,7 +383,7 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 
 	# Map theme or boss_id to companion rescue per ADR-002:
 	# Yellow Biome Boss -> M.U.L.E. (Donkey / Bassist)
-	# Green Biome Boss -> C.O.C.K. (Rooster / Synth & Electronic Warfare)
+	# Purple Biome Boss -> C.O.C.K. (Rooster / Synth & Electronic Warfare)
 	var p_val: int = int(story_progression.current_phase) if story_progression != null else -1
 	if boss_id == "boss_satellite":
 		if has_party_member("COCK"):
@@ -418,14 +418,14 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 		post_title = "СЕКТОР 1: ПОБЕДА НАД ПРЕССОМ // СПАСЕНИЕ ОСЛА M.U.L.E."
 		fusion_tier = 2 # ROBO_CATDOG_DONKEY
 		clean_theme = "YELLOW"
-	elif boss_id == "boss_atamansha" or clean_theme == "GREEN":
+	elif boss_id == "boss_atamansha" or clean_theme in ["PURPLE", "GREEN"]:
 		companion_id = &"COCK"
 		timeline = "res://data/dialogues/dialogic_rescue_cock.dtl"
 		timeline_id = "dialogic_rescue_cock"
 		photo_path = "res://assets/photos/3-2a-atamansha-boss-win.jpg"
 		post_title = "СЕКТОР 2: ПОБЕДА НАД АТАМАНШЕЙ // СПАСЕНИЕ ПЕТУХА C.O.C.K."
 		fusion_tier = 3 # ROBO_MEGA_PYRAMID
-		clean_theme = "GREEN"
+		clean_theme = "PURPLE"
 	elif boss_id == "boss_censor":
 		companion_id = &""
 		timeline = "res://data/dialogues/boss_postlude_sector3.dtl"
@@ -449,7 +449,7 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 		photo_path = "res://assets/photos/3-2a-atamansha-boss-win.jpg"
 		post_title = "СЕКТОР 2: ПОБЕДА НАД АТАМАНШЕЙ // СПАСЕНИЕ ПЕТУХА C.O.C.K."
 		fusion_tier = 3
-		clean_theme = "GREEN"
+		clean_theme = "PURPLE"
 	else:
 		var inferred: String = MapGenerator.get_sector_theme(current_sector, p_val)
 		if inferred == "YELLOW":
@@ -460,14 +460,14 @@ func handle_biome_boss_defeat(biome_theme: String = "", boss_id: String = "") ->
 			post_title = "СЕКТОР: ПОБЕДА НАД ПРЕССОМ // СПАСЕНИЕ ОСЛА M.U.L.E."
 			fusion_tier = 2
 			clean_theme = "YELLOW"
-		elif inferred == "GREEN":
+		elif inferred in ["PURPLE", "GREEN"]:
 			companion_id = &"COCK"
 			timeline = "res://data/dialogues/dialogic_rescue_cock.dtl"
 			timeline_id = "dialogic_rescue_cock"
 			photo_path = "res://assets/photos/3-2a-atamansha-boss-win.jpg"
 			post_title = "СЕКТОР: ПОБЕДА НАД АТАМАНШЕЙ // СПАСЕНИЕ ПЕТУХА C.O.C.K."
 			fusion_tier = 3
-			clean_theme = "GREEN"
+			clean_theme = "PURPLE"
 
 	# 1. Unlock companion in SaveManager (which also unlocks the fusion tier in StoryProgressionData)
 	if companion_id != &"":

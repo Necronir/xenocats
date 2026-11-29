@@ -30,7 +30,7 @@ Refactor the run progression system from a static 3-sector run to a narrative-dr
 * **Run 0 (Prologue):** Solo Felix (Cat), shortened **Blue Biome**.
 * **Run 1 (Duo):** Felix + Hound, **Red Biome $\rightarrow$ Blue Biome**.
 * **Run 2 (Trio):** Felix + Hound + Mule, **Yellow Biome $\rightarrow$ Red Biome $\rightarrow$ Blue Biome**.
-* **Run 3 (Quartet):** Full band, **Green Biome $\rightarrow$ Yellow Biome $\rightarrow$ Red Biome $\rightarrow$ Blue Biome**.
+* **Run 3 (Quartet):** Full band, **Purple Biome $\rightarrow$ Yellow Biome $\rightarrow$ Red Biome $\rightarrow$ Blue Biome**.
 
 ---
 
@@ -51,7 +51,7 @@ Replace the binary "Pyramid" mechanic with a modular multi-tier Robo-Fusion syst
 * **Labels:** `feature`, `boss`, `combat`, `qte`
 
 #### Summary
-Implement the multi-stage Final Boss ("The Chief Broadcast Censor / Audition Board") at the Bremen-4 Spire with Blue/Red/Yellow/Green affinity sectors, fusion breakthrough gates, and synchronized 4-note rhythmic QTE finisher.
+Implement the multi-stage Final Boss ("The Chief Broadcast Censor / Audition Board") at the Bremen-4 Spire with Blue/Red/Yellow/Purple affinity sectors, fusion breakthrough gates, and synchronized 4-note rhythmic QTE finisher.
 
 ---
 
@@ -62,7 +62,7 @@ Implement the multi-stage Final Boss ("The Chief Broadcast Censor / Audition Boa
 #### Summary
 Integrate companion rescue logic into biome boss victories:
 * Defeating Yellow Biome Boss rescues **M.U.L.E.** (Donkey / Bassist).
-* Defeating Green Biome Boss rescues **C.O.C.K.** (Rooster / Synth & Electronic Warfare).
+* Defeating Purple Biome Boss rescues **C.O.C.K.** (Rooster / Synth & Electronic Warfare).
 
 ---
 

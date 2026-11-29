@@ -7,14 +7,14 @@ const TOTAL_FLOORS: int = 15
 const SHORTENED_FLOORS: int = 7
 
 enum BiomeTheme {
-	GREEN = 1,
+	PURPLE = 1,
 	YELLOW = 2,
 	RED = 3,
 	BLUE = 4
 }
 
 const SECTOR_THEMES: Dictionary = {
-	1: "GREEN",
+	1: "PURPLE",
 	2: "YELLOW",
 	3: "RED",
 	4: "BLUE"
@@ -35,9 +35,9 @@ static func get_sector_theme(sector: int, phase: int = -1) -> String:
 			3: return "BLUE"
 			_: return "BLUE"
 	else:
-		# Canonical sequence: Green (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
+		# Canonical sequence: Purple (Sector 1) -> Yellow (Sector 2) -> Red (Sector 3) -> Blue (Sector 4)
 		match sector:
-			1: return "GREEN"
+			1: return "PURPLE"
 			2: return "YELLOW"
 			3: return "RED"
 			4: return "BLUE"
@@ -54,8 +54,8 @@ static func get_sector_title(sector: int, phase: int = -1) -> String:
 		return "ПРОЛОГ: Синий биом (Ретранслятор Бремен-4 // Прослушивание)"
 
 	match theme:
-		"GREEN":
-			return "СЕКТОР %d: Зелёный биом (Высотные радиовышки // Эфирный сектор)" % sector
+		"PURPLE", "GREEN":
+			return "СЕКТОР %d: Фиолетовый биом (Высотные радиовышки // Эфирный сектор)" % sector
 		"YELLOW":
 			return "СЕКТОР %d: Жёлтый биом (Промзона // Гусеничные цеха)" % sector
 		"RED":
