@@ -4062,6 +4062,173 @@ func _ready() -> void:
 
 	print("[33] Issue #65: Map UI, Garage holographic stand & Dialogue typewriter/Ken Burns verified OK")
 
+	# --- [34] VERIFYING ISSUE #66: UNIFIED PIXEL THEME, TYPOGRAPHY, SEGMENTED HP, VU-METER & SCENE TRANSITIONS ---
+	print("\n--- [34] VERIFYING ISSUE #66: UNIFIED PIXEL THEME, TYPOGRAPHY, SEGMENTED HP, VU-METER & SCENE TRANSITIONS ---")
+
+	# 34.1 Project theme & Cyrillic pixel font + fallback
+	assert(
+		String(ProjectSettings.get_setting("gui/theme/custom")) == UiTheme.THEME_PATH,
+		"project.godot must point gui/theme/custom to bremen_theme.tres"
+	)
+	assert(
+		String(ProjectSettings.get_setting("gui/theme/custom_font")) == UiTheme.PIXEL_FONT_PATH,
+		"project.godot must point gui/theme/custom_font to Ark Pixel 10px TTF"
+	)
+	var u_theme: Theme = UiTheme.get_theme()
+	assert(u_theme != null, "UiTheme.get_theme() must load bremen_theme.tres")
+	assert(u_theme.default_font is FontVariation, "Theme default_font must be FontVariation with Xolonium fallback")
+	var df_var: FontVariation = u_theme.default_font as FontVariation
+	assert(df_var.base_font != null and df_var.base_font.resource_path == UiTheme.PIXEL_FONT_PATH, "Theme base_font must be Ark Pixel 10px TTF")
+	assert(df_var.fallbacks.size() >= 1 and df_var.fallbacks[0].resource_path.ends_with("Xolonium-Regular.ttf"), "Theme fallback font must be Xolonium-Regular.ttf")
+	assert(u_theme.default_font_size == 10 and u_theme.get_font_size(&"font_size", &"ProgressBar") == 10, "Theme font sizes must lock to native 10px grid")
+	assert(not u_theme.has_constant(&"shadow_offset_x", &"Label") or u_theme.get_constant(&"shadow_offset_x", &"Label") == 0, "Label must not apply 1px shadow over 10px pixel glyphs")
+
+	for p_type: StringName in [&"PanelContainer", &"PanelAccent", &"PanelViolet", &"PanelInset", &"PanelCompact", &"PanelCard", &"PanelCardActive"]:
+		var psb: StyleBox = u_theme.get_stylebox(&"panel", p_type)
+		assert(psb is StyleBoxTexture and (psb as StyleBoxTexture).texture != null, String(p_type) + " must use 9-slice StyleBoxTexture")
+	for b_state: StringName in [&"normal", &"hover", &"focus", &"pressed", &"disabled"]:
+		var bsb: StyleBox = u_theme.get_stylebox(b_state, &"Button")
+		assert(bsb is StyleBoxTexture and (bsb as StyleBoxTexture).texture != null, "Button/" + String(b_state) + " must use 9-slice StyleBoxTexture")
+	assert(u_theme.get_stylebox(&"normal", &"FusionButton") is StyleBoxTexture, "FusionButton/normal must be StyleBoxTexture")
+	assert(u_theme.get_stylebox(&"normal", &"DangerButton") is StyleBoxTexture, "DangerButton/normal must be StyleBoxTexture")
+
+	# 34.2 HarmonyVuMeter & SegmentedHpBar in CombatArena (full 4-cat party) and GarageScene
+	SaveManager.start_new_run(666600)
+	for ally_id_66: String in ["HOUND", "MULE", "COCK"]:
+		if not SaveManager.has_party_member(ally_id_66):
+			SaveManager.recruit_cat(ally_id_66)
+	var arena_66: CombatArena = (load("res://src/combat/combat_arena.tscn") as PackedScene).instantiate() as CombatArena
+	add_child(arena_66)
+	await get_tree().process_frame
+	SaveManager.sync_gauge = 65
+	arena_66._refresh_hud()
+
+	assert(arena_66._sync_bar is HarmonyVuMeter, "CombatArena _sync_bar must be HarmonyVuMeter")
+	var vu_66: HarmonyVuMeter = arena_66._sync_bar as HarmonyVuMeter
+	assert(is_equal_approx(vu_66.value, 65.0) and vu_66.get_lit_band_count() > 0, "HarmonyVuMeter must reflect SaveManager.sync_gauge")
+	var vu_t0: float = vu_66.anim_time
+	vu_66._process(0.12)
+	assert(vu_66.anim_time > vu_t0 and vu_66.band_levels[0] > 0.0, "HarmonyVuMeter must animate equalizer band_levels")
+	var vu_paused_t: float = vu_66.anim_time
+	get_tree().paused = true
+	for _pvu: int in range(2):
+		await get_tree().process_frame
+	assert(not vu_66.can_process() and is_equal_approx(vu_66.anim_time, vu_paused_t), "HarmonyVuMeter animation must freeze when SceneTree is paused")
+	get_tree().paused = false
+	await get_tree().process_frame
+
+	var seg_bars_combat: Array[Node] = arena_66._party_status_box.find_children("*", "SegmentedHpBar", true, false)
+	assert(seg_bars_combat.size() == 12, "4-cat combat HUD must display 12 SegmentedHpBar widgets (got " + str(seg_bars_combat.size()) + ")")
+	var probe_bar: SegmentedHpBar = seg_bars_combat[0] as SegmentedHpBar
+	probe_bar.set_hp(100, 100)
+	assert(probe_bar.get_filled_segments() == 8 and not probe_bar.is_broken, "Full HP must fill all 8 segments")
+	probe_bar.set_hp(50, 100)
+	assert(probe_bar.get_filled_segments() == 4, "50% HP must fill 4/8 segments")
+	probe_bar.set_hp(10, 100)
+	assert(probe_bar.get_filled_segments() == 1 and probe_bar.get_hp_ratio() <= 0.25, "10% HP must fill 1/8 segments in critical state")
+	probe_bar.set_hp(0, 100)
+	assert(probe_bar.get_filled_segments() == 0 and probe_bar.is_broken, "0 HP must set broken state with 0 segments")
+
+	# Helper to verify all visible UI controls stay inside 640x360 viewport (Issue #19)
+	var assert_within_viewport_66: Callable = func(root_ctrl: Node, label_ctx: String) -> void:
+		var q: Array[Node] = [root_ctrl]
+		while not q.is_empty():
+			var cur: Node = q.pop_front() as Node
+			if cur is Control:
+				var c: Control = cur as Control
+				if not c.visible:
+					continue
+				if c is PanelContainer or c is Button or c is HarmonyVuMeter or c is SegmentedHpBar or c is ScrollContainer:
+					var r: Rect2 = c.get_global_rect()
+					assert(
+						r.position.x >= -1.0 and r.position.y >= -1.0
+						and r.position.x + r.size.x <= 641.0 and r.position.y + r.size.y <= 361.0,
+						label_ctx + " control out of 640x360 bounds: " + c.name + " rect=" + str(r)
+					)
+				if c is ScrollContainer:
+					continue
+			for ch: Node in cur.get_children():
+				q.append(ch)
+
+	assert_within_viewport_66.call(arena_66, "CombatArena")
+	arena_66.queue_free()
+	await get_tree().process_frame
+
+	var garage_66: GarageScene = (load("res://src/garage/garage_scene.tscn") as PackedScene).instantiate() as GarageScene
+	add_child(garage_66)
+	await get_tree().process_frame
+	var seg_bars_garage: Array[Node] = garage_66._cat_details_box.find_children("*", "SegmentedHpBar", true, false)
+	assert(seg_bars_garage.size() == 3, "GarageScene must display 3 SegmentedHpBar widgets (Body, Arms, Legs)")
+	assert_within_viewport_66.call(garage_66, "GarageScene")
+	garage_66.queue_free()
+	await get_tree().process_frame
+
+	for sc_pair: Array in [
+		["MapScene", "res://src/map/map_scene.tscn"],
+		["HubScene", "res://src/hub/hub_scene.tscn"],
+		["EventScene", "res://src/event/event_scene.tscn"]
+	]:
+		var sc_inst: Node = (load(String(sc_pair[1])) as PackedScene).instantiate()
+		add_child(sc_inst)
+		await get_tree().process_frame
+		assert_within_viewport_66.call(sc_inst, String(sc_pair[0]))
+		sc_inst.queue_free()
+		await get_tree().process_frame
+
+	# Check PauseMenu, SettingsPanel & TutorialOverlay bounds
+	var pause_66: PauseMenu = PauseMenu.new()
+	add_child(pause_66)
+	pause_66.allowed = true
+	pause_66.mode = &"BATTLE"
+	assert(pause_66.open(), "PauseMenu must open for bounds check")
+	await get_tree().process_frame
+	assert_within_viewport_66.call(pause_66._main_panel, "PauseMenu")
+	pause_66._main_panel.visible = false
+	pause_66._settings_panel.open_panel()
+	await get_tree().process_frame
+	assert_within_viewport_66.call(pause_66._settings_panel, "SettingsPanel")
+	pause_66.close()
+	pause_66.queue_free()
+	await get_tree().process_frame
+
+	var tut_66: TutorialOverlay = TutorialOverlay.show_reference(self, &"DODGE_CONTROLS")
+	if tut_66 != null:
+		await get_tree().process_frame
+		assert_within_viewport_66.call(tut_66, "TutorialOverlay")
+		tut_66.confirm_and_close()
+		await get_tree().process_frame
+
+	# 34.3 SceneManager 0.25s transitions + headless instant fallback + interruption safety
+	var root_66: SceneManager = (load("res://src/core/game_root.tscn") as PackedScene).instantiate() as SceneManager
+	add_child(root_66)
+	await get_tree().process_frame
+	assert(root_66.current_scene_key == &"HUB" and not root_66.is_transitioning, "GameRoot must boot to HUB instantly")
+
+	# Headless default instant transition
+	root_66.change_scene(&"MAP", {})
+	assert(root_66.current_scene_key == &"MAP" and root_66._current_scene is MapScene and not root_66.is_transitioning, "Headless change_scene must swap synchronously")
+	await get_tree().process_frame
+
+	# Forced animated 0.25s transition
+	root_66._force_animated_transitions_for_test = true
+	root_66.change_scene(&"GARAGE", {})
+	assert(root_66.is_transitioning and root_66._transition_layer.visible, "Animated transition must activate SceneTransitionLayer")
+	assert(root_66._transition_tween != null and root_66._transition_tween.is_valid(), "Animated transition must run active Tween")
+	await get_tree().create_timer(0.35).timeout
+	assert(not root_66.is_transitioning and not root_66._transition_layer.visible, "Animated transition must complete and hide overlay")
+	assert(root_66.current_scene_key == &"GARAGE" and root_66._current_scene is GarageScene, "Scene must swap to GARAGE after transition")
+
+	# Interruption safety: rapid back-to-back change_scene
+	root_66.change_scene(&"MAP", {})
+	root_66.change_scene(&"HUB", {})
+	await get_tree().create_timer(0.35).timeout
+	assert(not root_66.is_transitioning and root_66.current_scene_key == &"HUB" and root_66._current_scene is HubScene, "Interrupted transition must cleanly land on final requested scene HUB")
+
+	root_66.queue_free()
+	await get_tree().process_frame
+
+	print("[34] Issue #66: Unified Pixel Theme, Typography, Segmented HP, VU-Meter & Scene Transitions verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()

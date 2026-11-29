@@ -73,13 +73,6 @@ func _build_ui() -> void:
 	_biome_bg.setup_biome(BiomeBackground.BIOME_HUB)
 	add_child(_biome_bg)
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.13, 0.86)
-	st.border_color = Color(0.9, 0.65, 0.25, 0.95)
-	st.set_border_width_all(1)
-	st.set_corner_radius_all(3)
-	st.set_content_margin_all(5)
-
 	# Верхнее меню разработчика (Fast Track к боссу уровня, Issue #16)
 	_dev_menu_bar = DevMenuBar.new()
 	add_child(_dev_menu_bar)
@@ -88,7 +81,8 @@ func _build_ui() -> void:
 	var top_panel: PanelContainer = PanelContainer.new()
 	top_panel.position = Vector2(8, 30)
 	top_panel.size = Vector2(624, 30)
-	top_panel.add_theme_stylebox_override("panel", st)
+	top_panel.clip_contents = true
+	UiTheme.apply_panel(top_panel, &"PanelAccent")
 	add_child(top_panel)
 
 	var top_hbox: HBoxContainer = HBoxContainer.new()
@@ -97,8 +91,10 @@ func _build_ui() -> void:
 
 	var title_lbl: Label = Label.new()
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_lbl.text = "ЛАГЕРЬ БРОДЯГ (ХАБ) — Аварийная частота: Бремен-4"
-	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_font_size_override("font_size", 10)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	top_hbox.add_child(title_lbl)
 
@@ -109,7 +105,7 @@ func _build_ui() -> void:
 
 	_settings_btn = Button.new()
 	_settings_btn.text = "⚙ НАСТРОЙКИ"
-	_settings_btn.add_theme_font_size_override("font_size", 9)
+	_settings_btn.add_theme_font_size_override("font_size", 10)
 	_style_hub_button(_settings_btn, Color(0.95, 0.9, 0.5))
 	_settings_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -130,35 +126,60 @@ func _build_ui() -> void:
 	# Колонка 1: Ремонт модулей шаттла (Titanium Scrap)
 	var col1_panel: PanelContainer = PanelContainer.new()
 	col1_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col1_panel.add_theme_stylebox_override("panel", st)
+	col1_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col1_panel.clip_contents = true
+	UiTheme.apply_panel(col1_panel, &"PanelAccent")
 	cols.add_child(col1_panel)
+	var col1_scroll: ScrollContainer = ScrollContainer.new()
+	col1_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col1_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col1_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	col1_panel.add_child(col1_scroll)
 	_shuttle_box = VBoxContainer.new()
-	_shuttle_box.add_theme_constant_override("separation", 5)
-	col1_panel.add_child(_shuttle_box)
+	_shuttle_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shuttle_box.add_theme_constant_override("separation", 3)
+	col1_scroll.add_child(_shuttle_box)
 
 	# Колонка 2: Перки котов за AI Cores
 	var col2_panel: PanelContainer = PanelContainer.new()
 	col2_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col2_panel.add_theme_stylebox_override("panel", st)
+	col2_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col2_panel.clip_contents = true
+	UiTheme.apply_panel(col2_panel, &"PanelAccent")
 	cols.add_child(col2_panel)
+	var col2_scroll: ScrollContainer = ScrollContainer.new()
+	col2_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col2_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col2_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	col2_panel.add_child(col2_scroll)
 	_perks_box = VBoxContainer.new()
-	_perks_box.add_theme_constant_override("separation", 5)
-	col2_panel.add_child(_perks_box)
+	_perks_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_perks_box.add_theme_constant_override("separation", 3)
+	col2_scroll.add_child(_perks_box)
 
 	# Колонка 3: Аварийные кассеты (Music Tapes)
 	var col3_panel: PanelContainer = PanelContainer.new()
 	col3_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col3_panel.add_theme_stylebox_override("panel", st)
+	col3_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col3_panel.clip_contents = true
+	UiTheme.apply_panel(col3_panel, &"PanelAccent")
 	cols.add_child(col3_panel)
+	var col3_scroll: ScrollContainer = ScrollContainer.new()
+	col3_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col3_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col3_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	col3_panel.add_child(col3_scroll)
 	_tapes_box = VBoxContainer.new()
-	_tapes_box.add_theme_constant_override("separation", 5)
-	col3_panel.add_child(_tapes_box)
+	_tapes_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tapes_box.add_theme_constant_override("separation", 3)
+	col3_scroll.add_child(_tapes_box)
 
 	# Нижняя панель старта забега
 	var bot_panel: PanelContainer = PanelContainer.new()
 	bot_panel.position = Vector2(8, 304)
 	bot_panel.size = Vector2(624, 50)
-	bot_panel.add_theme_stylebox_override("panel", st)
+	bot_panel.clip_contents = true
+	UiTheme.apply_panel(bot_panel, &"PanelAccent")
 	add_child(bot_panel)
 
 	var bot_hbox: HBoxContainer = HBoxContainer.new()
@@ -168,7 +189,7 @@ func _build_ui() -> void:
 
 	_ng_cycle_btn = Button.new()
 	_ng_cycle_btn.custom_minimum_size = Vector2(165, 34)
-	_ng_cycle_btn.add_theme_font_size_override("font_size", 9)
+	_ng_cycle_btn.add_theme_font_size_override("font_size", 10)
 	_ng_cycle_btn.visible = false
 	_style_hub_button(_ng_cycle_btn, Color(1.0, 0.85, 0.35))
 	_ng_cycle_btn.pressed.connect(func() -> void:
@@ -286,7 +307,7 @@ func _refresh_hub() -> void:
 		ch.queue_free()
 	var h1: Label = Label.new()
 	h1.text = "МОДУЛИ ШАТТЛА (Титановый лом):"
-	h1.add_theme_font_size_override("font_size", 9)
+	h1.add_theme_font_size_override("font_size", 10)
 	h1.add_theme_color_override("font_color", Color(0.95, 0.85, 0.35))
 	_shuttle_box.add_child(h1)
 
@@ -296,11 +317,11 @@ func _refresh_hub() -> void:
 		var cost: int = SaveManager.get_shuttle_upgrade_cost(mkey)
 		var m_lbl: Label = Label.new()
 		m_lbl.text = String(mod["title"]) + " [Ур." + str(lvl) + "/3]\n" + String(mod["desc"])
-		m_lbl.add_theme_font_size_override("font_size", 8)
+		m_lbl.add_theme_font_size_override("font_size", 10)
 		_shuttle_box.add_child(m_lbl)
 
 		var m_btn: Button = Button.new()
-		m_btn.add_theme_font_size_override("font_size", 8)
+		m_btn.add_theme_font_size_override("font_size", 10)
 		if lvl >= 3:
 			m_btn.text = "МАКС. УРОВЕНЬ"
 			m_btn.disabled = true
@@ -323,7 +344,7 @@ func _refresh_hub() -> void:
 		ch2.queue_free()
 	var h2: Label = Label.new()
 	h2.text = "НЕЙРО-ПЕРКИ КОТОВ (AI Cores):"
-	h2.add_theme_font_size_override("font_size", 9)
+	h2.add_theme_font_size_override("font_size", 10)
 	h2.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_perks_box.add_child(h2)
 
@@ -332,7 +353,7 @@ func _refresh_hub() -> void:
 		var pcost: int = int(pk["cost"])
 		var unlocked: bool = SaveManager.has_perk(pid)
 		var p_btn: Button = Button.new()
-		p_btn.add_theme_font_size_override("font_size", 8)
+		p_btn.add_theme_font_size_override("font_size", 10)
 		if unlocked:
 			p_btn.text = "★ " + String(pk["title"]) + " [ОТКРЫТО]"
 			p_btn.disabled = true
@@ -355,7 +376,7 @@ func _refresh_hub() -> void:
 		ch3.queue_free()
 	var h3: Label = Label.new()
 	h3.text = "АВАРИЙНЫЕ КАССЕТЫ (Ауры):"
-	h3.add_theme_font_size_override("font_size", 9)
+	h3.add_theme_font_size_override("font_size", 10)
 	h3.add_theme_color_override("font_color", Color(0.9, 0.6, 1.0))
 	_tapes_box.add_child(h3)
 
@@ -364,7 +385,7 @@ func _refresh_hub() -> void:
 		var is_eq: bool = (SaveManager.equipped_tape_id == tape.tape_id)
 		var t_lbl: Label = Label.new()
 		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t_lbl.add_theme_font_size_override("font_size", 8)
+		t_lbl.add_theme_font_size_override("font_size", 10)
 		if is_unlocked:
 			t_lbl.text = tape.tape_name + "\n" + tape.description
 		else:
@@ -372,7 +393,7 @@ func _refresh_hub() -> void:
 		_tapes_box.add_child(t_lbl)
 
 		var t_btn: Button = Button.new()
-		t_btn.add_theme_font_size_override("font_size", 8)
+		t_btn.add_theme_font_size_override("font_size", 10)
 		if not is_unlocked:
 			t_btn.text = "Заблокировано"
 			t_btn.disabled = true
@@ -494,56 +515,8 @@ func _wire_hub_focus_grid(columns: Array) -> void:
 			b3.focus_neighbor_top = b3.get_path_to(first_col_bottom)
 
 func _style_hub_button(btn: Button, font_col: Color) -> void:
-	if btn == null:
-		return
-	btn.clip_text = true
-	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	btn.focus_mode = Control.FOCUS_ALL
-
-	var normal_box: StyleBoxFlat = StyleBoxFlat.new()
-	var hover_box: StyleBoxFlat = StyleBoxFlat.new()
-	var focus_box: StyleBoxFlat = StyleBoxFlat.new()
-	var pressed_box: StyleBoxFlat = StyleBoxFlat.new()
-	var disabled_box: StyleBoxFlat = StyleBoxFlat.new()
-
-	for box: StyleBoxFlat in [normal_box, hover_box, focus_box, pressed_box, disabled_box]:
-		box.set_corner_radius_all(3)
-		box.content_margin_left = 5
-		box.content_margin_right = 5
-		box.content_margin_top = 3
-		box.content_margin_bottom = 3
-
-	normal_box.bg_color = Color(0.08, 0.11, 0.18, 0.92)
-	normal_box.border_color = Color(0.3, 0.5, 0.7, 0.8)
-	normal_box.set_border_width_all(1)
-
-	hover_box.bg_color = Color(0.15, 0.22, 0.34, 0.98)
-	hover_box.border_color = Color(0.45, 0.85, 1.0, 1.0)
-	hover_box.set_border_width_all(2)
-
-	focus_box.bg_color = Color(0.2, 0.3, 0.48, 1.0)
-	focus_box.border_color = Color(1.0, 0.92, 0.35, 1.0)
-	focus_box.set_border_width_all(2)
-	focus_box.set_expand_margin_all(1)
-
-	pressed_box.bg_color = Color(0.28, 0.44, 0.68, 1.0)
-	pressed_box.border_color = Color(1.0, 1.0, 0.85, 1.0)
-	pressed_box.set_border_width_all(2)
-
-	disabled_box.bg_color = Color(0.05, 0.07, 0.1, 0.6)
-	disabled_box.border_color = Color(0.2, 0.22, 0.28, 0.45)
-	disabled_box.set_border_width_all(1)
-
-	btn.add_theme_color_override("font_color", font_col)
-	btn.add_theme_color_override("font_focus_color", Color(1.0, 1.0, 0.4))
-	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.65))
-	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.48, 0.52, 0.7))
-
-	btn.add_theme_stylebox_override("normal", normal_box)
-	btn.add_theme_stylebox_override("hover", hover_box)
-	btn.add_theme_stylebox_override("focus", focus_box)
-	btn.add_theme_stylebox_override("pressed", pressed_box)
-	btn.add_theme_stylebox_override("disabled", disabled_box)
+	var variant: StringName = &"fusion" if btn == _new_run_btn else &"default"
+	UiTheme.apply_button(btn, variant, font_col)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel != null and _settings_panel.visible:

@@ -157,12 +157,7 @@ func _build_ui() -> void:
 	top_bar.position = Vector2(8, 30)
 	top_bar.size = Vector2(624, 28)
 	top_bar.clip_contents = true
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.13, 0.94)
-	st.border_color = Color(0.3, 0.7, 0.95, 1.0)
-	st.set_border_width_all(1)
-	st.set_content_margin_all(3)
-	top_bar.add_theme_stylebox_override("panel", st)
+	UiTheme.apply_panel(top_bar, &"PanelCompact")
 	add_child(top_bar)
 
 	var top_hbox: HBoxContainer = HBoxContainer.new()
@@ -188,7 +183,7 @@ func _build_ui() -> void:
 
 	_fast_boss_btn = Button.new()
 	_fast_boss_btn.text = "⚡ К БОССУ"
-	_fast_boss_btn.add_theme_font_size_override("font_size", 9)
+	_fast_boss_btn.add_theme_font_size_override("font_size", 10)
 	_fast_boss_btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
 	_fast_boss_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
@@ -199,7 +194,7 @@ func _build_ui() -> void:
 
 	var garage_btn: Button = Button.new()
 	garage_btn.text = "ГАРАЖ / ОТРЯД"
-	garage_btn.add_theme_font_size_override("font_size", 9)
+	garage_btn.add_theme_font_size_override("font_size", 10)
 	garage_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		EventBus.request_scene_change.emit(&"GARAGE", {"from_map_button": true})
@@ -209,7 +204,7 @@ func _build_ui() -> void:
 
 	var hub_btn: Button = Button.new()
 	hub_btn.text = "В ХАБ"
-	hub_btn.add_theme_font_size_override("font_size", 9)
+	hub_btn.add_theme_font_size_override("font_size", 10)
 	hub_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		SaveManager.save_run()
@@ -221,7 +216,7 @@ func _build_ui() -> void:
 	var pause_btn: Button = Button.new()
 	pause_btn.text = "|| МЕНЮ"
 	pause_btn.custom_minimum_size = Vector2(56, 20)
-	pause_btn.add_theme_font_size_override("font_size", 9)
+	pause_btn.add_theme_font_size_override("font_size", 10)
 	pause_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		EventBus.pause_requested.emit()
@@ -237,12 +232,8 @@ func _build_ui() -> void:
 	var map_panel: PanelContainer = PanelContainer.new()
 	map_panel.position = Vector2(8, 60)
 	map_panel.size = Vector2(624, 250)
-	var map_st: StyleBoxFlat = StyleBoxFlat.new()
-	map_st.bg_color = Color(0.05, 0.07, 0.12, 0.72)
-	map_st.border_color = st.border_color
-	map_st.set_border_width_all(1)
-	map_st.set_content_margin_all(3)
-	map_panel.add_theme_stylebox_override("panel", map_st)
+	map_panel.clip_contents = true
+	UiTheme.apply_panel(map_panel, &"PanelInset")
 	add_child(map_panel)
 
 	_scroll = ScrollContainer.new()
@@ -262,7 +253,8 @@ func _build_ui() -> void:
 	var legend_panel: PanelContainer = PanelContainer.new()
 	legend_panel.position = Vector2(8, 314)
 	legend_panel.size = Vector2(624, 40)
-	legend_panel.add_theme_stylebox_override("panel", st)
+	legend_panel.clip_contents = true
+	UiTheme.apply_panel(legend_panel, &"PanelCompact")
 	add_child(legend_panel)
 
 	var leg_vbox: VBoxContainer = VBoxContainer.new()
@@ -273,7 +265,7 @@ func _build_ui() -> void:
 
 	var leg_hbox: HBoxContainer = HBoxContainer.new()
 	leg_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	leg_hbox.add_theme_constant_override("separation", 8)
+	leg_hbox.add_theme_constant_override("separation", 5)
 	leg_vbox.add_child(leg_hbox)
 
 	var legend_items: Array[Array] = [
@@ -301,14 +293,16 @@ func _build_ui() -> void:
 
 		var item_lbl: Label = Label.new()
 		item_lbl.text = item_text
-		item_lbl.add_theme_font_size_override("font_size", 8)
+		item_lbl.add_theme_font_size_override("font_size", 10)
 		item_lbl.add_theme_color_override("font_color", item_col)
 		item_box.add_child(item_lbl)
 
 	var hint_lbl: Label = Label.new()
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint_lbl.add_theme_font_size_override("font_size", 8)
+	hint_lbl.clip_text = true
+	hint_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hint_lbl.add_theme_font_size_override("font_size", 10)
 	hint_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4, 0.95))
 	hint_lbl.text = "ГЕЙМПАД: [D-Pad] Выбор пути  •  [A] В путь  •  [Прав. Стик / LB / RB] Прокрутка карты  •  [Y] Центр пути"
 	leg_vbox.add_child(hint_lbl)
@@ -368,7 +362,7 @@ func _populate_map_nodes() -> void:
 		var btn_size: Vector2 = Vector2(78, 38) if ntype == "BOSS" else Vector2(72, 34)
 		btn.position = pos - btn_size * 0.5
 		btn.size = btn_size
-		btn.add_theme_font_size_override("font_size", 8)
+		btn.add_theme_font_size_override("font_size", 10)
 		btn.icon = get_node_icon_texture(ntype)
 		btn.expand_icon = false
 		btn.add_theme_constant_override("icon_max_width", 20 if ntype == "BOSS" else 18)
@@ -828,10 +822,5 @@ func _reclaim_map_focus() -> void:
 		_fast_boss_btn.grab_focus()
 
 func _style_top_bar_button(btn: Button) -> void:
-	var foc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	foc_sb.bg_color = Color(0.18, 0.24, 0.35, 0.95)
-	foc_sb.border_color = Color(1.0, 0.9, 0.35, 1.0)
-	foc_sb.set_border_width_all(2)
-	foc_sb.set_corner_radius_all(3)
-	foc_sb.set_expand_margin_all(1)
-	btn.add_theme_stylebox_override("focus", foc_sb)
+	var preserved_col: Color = btn.get_theme_color("font_color") if (btn != null and btn.has_theme_color_override("font_color")) else Color(-1.0, -1.0, -1.0, -1.0)
+	UiTheme.apply_button(btn, &"default", preserved_col)

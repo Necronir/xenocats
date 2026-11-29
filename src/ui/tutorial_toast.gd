@@ -23,14 +23,9 @@ func _ready() -> void:
 	position = Vector2(336, 174)
 	size = Vector2(296, 54)
 	custom_minimum_size = Vector2(296, 54)
+	clip_contents = true
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.08, 0.11, 0.18, 0.95)
-	st.border_color = Color(1.0, 0.88, 0.25, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(5)
-	add_theme_stylebox_override("panel", st)
+	UiTheme.apply_panel(self, &"PanelAccent")
 
 	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,7 +41,7 @@ func _ready() -> void:
 	_title_label = Label.new()
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_label.text = _data.title if _data != null else "ПОДСКАЗКА"
-	_title_label.add_theme_font_size_override("font_size", 9)
+	_title_label.add_theme_font_size_override("font_size", 10)
 	_title_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.3))
 	vbox.add_child(_title_label)
 
@@ -54,14 +49,15 @@ func _ready() -> void:
 	_body_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body_label.text = _data.body if _data != null else ""
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.add_theme_font_size_override("font_size", 8)
+	_body_label.add_theme_font_size_override("font_size", 10)
 	_body_label.add_theme_color_override("font_color", Color(0.88, 0.95, 1.0))
 	vbox.add_child(_body_label)
 
 	_close_btn = Button.new()
 	_close_btn.text = "×"
 	_close_btn.custom_minimum_size = Vector2(20, 20)
-	_close_btn.add_theme_font_size_override("font_size", 9)
+	_close_btn.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(_close_btn, &"danger")
 	_close_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		dismiss()

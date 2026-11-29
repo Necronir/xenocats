@@ -27,23 +27,19 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(360, 326)
 	size = Vector2(360, 326)
 	position = Vector2((640.0 - 360.0) * 0.5, (360.0 - 326.0) * 0.5)
+	clip_contents = true
 
-	var st: StyleBoxFlat = StyleBoxFlat.new()
-	st.bg_color = Color(0.06, 0.08, 0.14, 0.98)
-	st.border_color = Color(0.35, 0.85, 1.0, 1.0)
-	st.set_border_width_all(2)
-	st.set_corner_radius_all(4)
-	st.set_content_margin_all(10)
-	add_theme_stylebox_override("panel", st)
+	UiTheme.apply_theme(self)
+	UiTheme.apply_panel(self, &"PanelAccent")
 
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 2)
 	add_child(vbox)
 
 	var title_lbl: Label = Label.new()
 	title_lbl.text = "⚙ НАСТРОЙКИ СИСТЕМЫ (БРЕМЕН-4)"
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_font_size_override("font_size", 10)
 	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 	vbox.add_child(title_lbl)
 
@@ -68,7 +64,7 @@ func _ready() -> void:
 	# 4. Fullscreen CheckButton
 	_fullscreen_check = CheckButton.new()
 	_fullscreen_check.text = "Полноэкранный режим (F11)"
-	_fullscreen_check.add_theme_font_size_override("font_size", 9)
+	_fullscreen_check.add_theme_font_size_override("font_size", 10)
 	_fullscreen_check.toggled.connect(func(pressed: bool) -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -79,7 +75,7 @@ func _ready() -> void:
 
 	_crt_overlay_check = CheckButton.new()
 	_crt_overlay_check.text = "CRT-фильтр и виньетка (постобработка)"
-	_crt_overlay_check.add_theme_font_size_override("font_size", 9)
+	_crt_overlay_check.add_theme_font_size_override("font_size", 10)
 	_crt_overlay_check.toggled.connect(func(pressed: bool) -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -90,7 +86,7 @@ func _ready() -> void:
 
 	_touch_controls_check = CheckButton.new()
 	_touch_controls_check.text = "Сенсорное управление (D-Pad / Тач)"
-	_touch_controls_check.add_theme_font_size_override("font_size", 9)
+	_touch_controls_check.add_theme_font_size_override("font_size", 10)
 	_touch_controls_check.toggled.connect(func(pressed: bool) -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -101,7 +97,7 @@ func _ready() -> void:
 
 	_dev_menu_check = CheckButton.new()
 	_dev_menu_check.text = "Панель разработчика (Dev Меню)"
-	_dev_menu_check.add_theme_font_size_override("font_size", 9)
+	_dev_menu_check.add_theme_font_size_override("font_size", 10)
 	_dev_menu_check.toggled.connect(func(pressed: bool) -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -118,7 +114,7 @@ func _ready() -> void:
 	_tutorials_check = CheckButton.new()
 	_tutorials_check.text = "Подсказки обучения"
 	_tutorials_check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tutorials_check.add_theme_font_size_override("font_size", 9)
+	_tutorials_check.add_theme_font_size_override("font_size", 10)
 	_tutorials_check.toggled.connect(func(pressed: bool) -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -129,7 +125,8 @@ func _ready() -> void:
 
 	_reset_tutorials_btn = Button.new()
 	_reset_tutorials_btn.text = "Сбросить подсказки"
-	_reset_tutorials_btn.add_theme_font_size_override("font_size", 8)
+	_reset_tutorials_btn.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(_reset_tutorials_btn, &"default")
 	_reset_tutorials_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -143,8 +140,8 @@ func _ready() -> void:
 
 	_reset_progress_btn = Button.new()
 	_reset_progress_btn.text = "⚠ СБРОСИТЬ ВЕСЬ ПРОГРЕСС (NEW GAME)"
-	_reset_progress_btn.add_theme_font_size_override("font_size", 9)
-	_reset_progress_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+	_reset_progress_btn.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(_reset_progress_btn, &"danger", Color(1.0, 0.45, 0.45))
 	_reset_progress_btn.pressed.connect(func() -> void:
 		if not _reset_progress_armed:
 			_reset_progress_armed = true
@@ -167,7 +164,7 @@ func _ready() -> void:
 
 	_status_hint_label = Label.new()
 	_status_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_hint_label.add_theme_font_size_override("font_size", 8)
+	_status_hint_label.add_theme_font_size_override("font_size", 10)
 	_status_hint_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.65))
 	_status_hint_label.text = ""
 	vbox.add_child(_status_hint_label)
@@ -176,7 +173,7 @@ func _ready() -> void:
 	_close_btn = Button.new()
 	_close_btn.text = "НАЗАД / СОХРАНИТЬ"
 	_close_btn.add_theme_font_size_override("font_size", 10)
-	_close_btn.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
+	UiTheme.apply_button(_close_btn, &"fusion", Color(0.4, 0.95, 1.0))
 	_close_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		close_panel()
@@ -192,7 +189,7 @@ func _build_slider_row(label_text: String, bus_name: StringName, play_preview_on
 	var lbl: Label = Label.new()
 	lbl.text = label_text
 	lbl.custom_minimum_size = Vector2(128, 0)
-	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.add_theme_font_size_override("font_size", 10)
 	row.add_child(lbl)
 
 	var slider: HSlider = HSlider.new()
@@ -207,7 +204,7 @@ func _build_slider_row(label_text: String, bus_name: StringName, play_preview_on
 	var val_lbl: Label = Label.new()
 	val_lbl.custom_minimum_size = Vector2(40, 0)
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val_lbl.add_theme_font_size_override("font_size", 9)
+	val_lbl.add_theme_font_size_override("font_size", 10)
 	val_lbl.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	val_lbl.text = "100%"
 	row.add_child(val_lbl)

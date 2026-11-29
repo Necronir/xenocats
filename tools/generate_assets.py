@@ -1301,6 +1301,9 @@ def generate_ui_and_dodge() -> None:
     # Map node icons (24x24)
     generate_map_node_icons(ui_dir)
 
+    # Retro-cassette 9-slice UI theme sprites (Issue #66)
+    generate_ui_theme_sprites(ui_dir)
+
     # Project Icon (64x64)
     icon = Image.new("RGBA", (64, 64), (18, 22, 32, 255))
     di = ImageDraw.Draw(icon)
@@ -1312,6 +1315,215 @@ def generate_ui_and_dodge() -> None:
     di.rectangle([22, 32, 28, 36], fill=(80, 255, 255, 255))
     di.rectangle([36, 32, 42, 36], fill=(80, 255, 255, 255))
     icon.save(os.path.join(PROJECT_DIR, "icon.png"))
+
+
+def _draw_chamfered_9slice(
+    w: int,
+    h: int,
+    bg_col: tuple[int, int, int, int],
+    border_col: tuple[int, int, int, int],
+    hi_col: tuple[int, int, int, int],
+    sh_col: tuple[int, int, int, int],
+    rivet_col: tuple[int, int, int, int] | None = None,
+    led_col: tuple[int, int, int, int] | None = None,
+    chamfer: int = 2,
+    double_border: bool = False,
+) -> Image.Image:
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            dx = min(x, w - 1 - x)
+            dy = min(y, h - 1 - y)
+            if dx + dy < chamfer:
+                continue
+            is_outer = (x == 0 or x == w - 1 or y == 0 or y == h - 1 or (dx + dy == chamfer))
+            if is_outer:
+                px[x, y] = border_col
+                continue
+            if double_border and (x == 1 or x == w - 2 or y == 1 or y == h - 2 or (dx + dy == chamfer + 1)):
+                px[x, y] = hi_col
+                continue
+            inset = 2 if double_border else 1
+            if y == inset and x > inset and x < w - 1 - inset:
+                px[x, y] = hi_col
+            elif y == h - 1 - inset and x > inset and x < w - 1 - inset:
+                px[x, y] = sh_col
+            elif x == inset and y > inset and y < h - 1 - inset:
+                px[x, y] = hi_col
+            elif x == w - 1 - inset and y > inset and y < h - 1 - inset:
+                px[x, y] = sh_col
+            else:
+                px[x, y] = bg_col
+
+    if rivet_col is not None and w >= 12 and h >= 12:
+        for rx, ry in ((3, 3), (w - 4, 3), (3, h - 4), (w - 4, h - 4)):
+            px[rx, ry] = rivet_col
+
+    if led_col is not None and w >= 14 and h >= 10:
+        px[3, 2] = led_col
+        px[4, 2] = led_col
+    return img
+
+
+def generate_ui_theme_sprites(ui_dir: str) -> None:
+    # 1. Retro-cassette Panel 9-slice frames
+    _draw_chamfered_9slice(
+        24, 24,
+        bg_col=(14, 19, 30, 240),
+        border_col=(69, 155, 196, 250),
+        hi_col=(104, 206, 238, 175),
+        sh_col=(8, 12, 20, 255),
+        rivet_col=(118, 180, 212, 220),
+        led_col=(72, 238, 255, 255),
+        chamfer=2,
+    ).save(os.path.join(ui_dir, "ui_panel_main.png"))
+
+    _draw_chamfered_9slice(
+        24, 24,
+        bg_col=(17, 21, 34, 245),
+        border_col=(229, 168, 59, 255),
+        hi_col=(255, 220, 115, 210),
+        sh_col=(12, 13, 22, 255),
+        rivet_col=(255, 212, 92, 235),
+        led_col=(255, 196, 64, 255),
+        chamfer=2,
+    ).save(os.path.join(ui_dir, "ui_panel_accent.png"))
+
+    _draw_chamfered_9slice(
+        24, 24,
+        bg_col=(15, 18, 34, 245),
+        border_col=(140, 90, 230, 255),
+        hi_col=(92, 230, 255, 190),
+        sh_col=(9, 10, 20, 255),
+        rivet_col=(92, 230, 255, 235),
+        led_col=(190, 130, 255, 255),
+        chamfer=2,
+    ).save(os.path.join(ui_dir, "ui_panel_violet.png"))
+
+    _draw_chamfered_9slice(
+        16, 16,
+        bg_col=(8, 11, 20, 225),
+        border_col=(48, 86, 118, 235),
+        hi_col=(6, 8, 14, 240),
+        sh_col=(64, 128, 168, 180),
+        chamfer=1,
+    ).save(os.path.join(ui_dir, "ui_panel_inset.png"))
+
+    # 2. Tactile Cassette Key Buttons (24x20, 9-slice margin 6,5,6,5)
+    def save_btn_set(prefix: str, specs: dict[str, tuple]) -> None:
+        for state_name, params in specs.items():
+            bg, bd, hi, sh, led, dbl = params
+            img = _draw_chamfered_9slice(
+                24, 20,
+                bg_col=bg,
+                border_col=bd,
+                hi_col=hi,
+                sh_col=sh,
+                led_col=None,
+                chamfer=2,
+                double_border=dbl,
+            )
+            px = img.load()
+            if led is not None:
+                for ly in range(7, 13):
+                    px[3, ly] = led
+            if state_name == "focus":
+                # Corner focus brackets for high gamepad visibility
+                bracket = (255, 235, 95, 255)
+                for cx, cy in ((2, 2), (21, 2), (2, 17), (21, 17)):
+                    px[cx, cy] = bracket
+            img.save(os.path.join(ui_dir, f"{prefix}_{state_name}.png"))
+
+    save_btn_set("ui_btn", {
+        "normal":   ((20, 30, 46, 238), (64, 128, 176, 240), (96, 172, 218, 185), (10, 16, 26, 255), (68, 210, 245, 210), False),
+        "hover":    ((34, 54, 82, 248), (102, 208, 252, 255), (156, 234, 255, 210), (14, 24, 38, 255), (120, 248, 255, 255), False),
+        "focus":    ((40, 68, 108, 255), (255, 230, 88, 255), (88, 238, 255, 255), (18, 32, 54, 255), (255, 235, 95, 255), True),
+        "pressed":  ((62, 102, 152, 255), (220, 248, 255, 255), (26, 44, 68, 255), (130, 215, 255, 210), (255, 255, 210, 255), False),
+        "disabled": ((13, 17, 24, 175), (48, 56, 68, 130), (30, 36, 46, 120), (8, 10, 14, 180), (58, 66, 78, 120), False),
+    })
+
+    save_btn_set("ui_btn_fusion", {
+        "normal":  ((44, 36, 16, 240), (216, 178, 56, 245), (255, 224, 102, 195), (20, 16, 8, 255), (255, 214, 72, 235), False),
+        "hover":   ((68, 54, 22, 250), (255, 224, 88, 255), (255, 244, 152, 220), (28, 22, 10, 255), (255, 242, 120, 255), False),
+        "focus":   ((82, 66, 26, 255), (255, 245, 118, 255), (255, 210, 72, 255), (34, 26, 12, 255), (255, 252, 170, 255), True),
+        "pressed": ((118, 94, 36, 255), (255, 252, 200, 255), (44, 34, 14, 255), (255, 228, 112, 210), (255, 255, 235, 255), False),
+    })
+
+    save_btn_set("ui_btn_danger", {
+        "normal":  ((36, 22, 30, 240), (168, 82, 108, 240), (218, 116, 146, 180), (18, 10, 14, 255), (235, 96, 128, 220), False),
+        "hover":   ((58, 30, 44, 250), (230, 110, 142, 255), (255, 155, 182, 215), (26, 14, 20, 255), (255, 132, 164, 255), False),
+        "focus":   ((72, 34, 52, 255), (255, 220, 92, 255), (255, 136, 170, 255), (32, 14, 24, 255), (255, 225, 105, 255), True),
+        "pressed": ((108, 46, 72, 255), (255, 215, 228, 255), (42, 18, 28, 255), (255, 155, 185, 210), (255, 240, 245, 255), False),
+    })
+
+    # 3. ProgressBar & Slider & CheckButton & ScrollBar 9-slice textures
+    _draw_chamfered_9slice(
+        16, 12,
+        bg_col=(12, 16, 26, 242),
+        border_col=(68, 128, 168, 235),
+        hi_col=(8, 10, 18, 255),
+        sh_col=(48, 88, 124, 180),
+        chamfer=1,
+    ).save(os.path.join(ui_dir, "ui_progress_bg.png"))
+
+    prog_fill = Image.new("RGBA", (16, 12), (48, 212, 235, 255))
+    pf = prog_fill.load()
+    for y in range(12):
+        for x in range(16):
+            if y <= 1:
+                pf[x, y] = (145, 248, 255, 255)
+            elif y >= 10:
+                pf[x, y] = (24, 136, 164, 255)
+            elif x % 4 == 3:
+                pf[x, y] = (28, 162, 192, 255)
+    prog_fill.save(os.path.join(ui_dir, "ui_progress_fill.png"))
+
+    s_bg = Image.new("RGBA", (12, 6), (14, 18, 28, 240))
+    dsb = ImageDraw.Draw(s_bg)
+    dsb.rectangle([0, 0, 11, 5], outline=(68, 132, 178, 230))
+    s_bg.save(os.path.join(ui_dir, "ui_slider_bg.png"))
+
+    for fname, body_col, rim_col in (
+        ("ui_slider_grabber.png", (72, 218, 245, 255), (205, 250, 255, 255)),
+        ("ui_slider_grabber_hl.png", (255, 212, 72, 255), (255, 248, 180, 255)),
+    ):
+        gr = _draw_chamfered_9slice(10, 14, body_col, rim_col, (255, 255, 255, 190), (24, 52, 78, 255), chamfer=1)
+        gpx = gr.load()
+        for gy in (5, 7, 9):
+            for gx in range(3, 7):
+                gpx[gx, gy] = (20, 32, 48, 220)
+        gr.save(os.path.join(ui_dir, fname))
+
+    for fname, is_on in (("ui_check_on.png", True), ("ui_check_off.png", False)):
+        chk = _draw_chamfered_9slice(
+            20, 12,
+            bg_col=(18, 36, 46, 245) if is_on else (14, 18, 28, 240),
+            border_col=(72, 232, 172, 255) if is_on else (84, 112, 142, 220),
+            hi_col=(130, 255, 208, 180) if is_on else (44, 62, 86, 180),
+            sh_col=(10, 18, 24, 255),
+            chamfer=1,
+        )
+        dc = ImageDraw.Draw(chk)
+        if is_on:
+            dc.rectangle([10, 2, 17, 9], fill=(86, 248, 165, 255), outline=(215, 255, 235, 255))
+        else:
+            dc.rectangle([2, 2, 9, 9], fill=(64, 78, 98, 255), outline=(120, 140, 168, 255))
+        chk.save(os.path.join(ui_dir, fname))
+
+    sc_bg = Image.new("RGBA", (8, 16), (10, 14, 22, 220))
+    ImageDraw.Draw(sc_bg).rectangle([0, 0, 7, 15], outline=(42, 74, 104, 200))
+    sc_bg.save(os.path.join(ui_dir, "ui_scroll_bg.png"))
+
+    sc_gr = _draw_chamfered_9slice(
+        8, 16,
+        bg_col=(62, 148, 198, 235),
+        border_col=(120, 226, 255, 250),
+        hi_col=(175, 242, 255, 200),
+        sh_col=(24, 62, 92, 255),
+        chamfer=1,
+    )
+    sc_gr.save(os.path.join(ui_dir, "ui_scroll_grabber.png"))
 
 
 def _render_icon_grid(grid: list[str], palette: dict[str, tuple[int, int, int, int]]) -> Image.Image:
