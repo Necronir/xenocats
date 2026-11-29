@@ -126,7 +126,7 @@ func _ready() -> void:
 	_reset_tutorials_btn = Button.new()
 	_reset_tutorials_btn.text = "Сбросить подсказки"
 	_reset_tutorials_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_reset_tutorials_btn, &"default")
+	UiTheme.apply_button(_reset_tutorials_btn, &"default", Color(-1.0, -1.0, -1.0, -1.0), true)
 	_reset_tutorials_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.settings != null:
@@ -141,7 +141,7 @@ func _ready() -> void:
 	_reset_progress_btn = Button.new()
 	_reset_progress_btn.text = "⚠ СБРОСИТЬ ВЕСЬ ПРОГРЕСС (NEW GAME)"
 	_reset_progress_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_reset_progress_btn, &"danger", Color(1.0, 0.45, 0.45))
+	UiTheme.apply_button(_reset_progress_btn, &"danger", Color(1.0, 0.45, 0.45), true)
 	_reset_progress_btn.pressed.connect(func() -> void:
 		if not _reset_progress_armed:
 			_reset_progress_armed = true
@@ -173,7 +173,7 @@ func _ready() -> void:
 	_close_btn = Button.new()
 	_close_btn.text = "НАЗАД / СОХРАНИТЬ"
 	_close_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_close_btn, &"fusion", Color(0.4, 0.95, 1.0))
+	UiTheme.apply_button(_close_btn, &"fusion", Color(0.4, 0.95, 1.0), true)
 	_close_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		close_panel()

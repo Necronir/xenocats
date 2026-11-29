@@ -17,7 +17,7 @@ func _ready() -> void:
 	UiTheme.apply_panel(self, &"PanelCompact")
 
 	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 6)
+	hbox.add_theme_constant_override("separation", 3)
 	add_child(hbox)
 
 	_title_label = Label.new()
@@ -32,8 +32,9 @@ func _ready() -> void:
 		Color(1.0, 0.92, 0.35),
 		func() -> void:
 			_trigger_boss_jump(-1)
+	,
+		1.15
 	)
-	_current_boss_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(_current_boss_btn)
 
 	_boss1_btn = _make_dev_button(
@@ -41,6 +42,8 @@ func _ready() -> void:
 		Color(0.55, 0.95, 1.0),
 		func() -> void:
 			_trigger_boss_jump(1)
+	,
+		1.0
 	)
 	hbox.add_child(_boss1_btn)
 
@@ -49,6 +52,8 @@ func _ready() -> void:
 		Color(0.55, 0.95, 1.0),
 		func() -> void:
 			_trigger_boss_jump(2)
+	,
+		1.15
 	)
 	hbox.add_child(_boss2_btn)
 
@@ -57,6 +62,8 @@ func _ready() -> void:
 		Color(1.0, 0.55, 0.65),
 		func() -> void:
 			_trigger_boss_jump(3)
+	,
+		1.05
 	)
 	hbox.add_child(_boss3_btn)
 
@@ -65,6 +72,8 @@ func _ready() -> void:
 		Color(0.55, 1.0, 0.65),
 		func() -> void:
 			_trigger_boss_jump(4)
+	,
+		1.05
 	)
 	hbox.add_child(_boss4_btn)
 
@@ -74,6 +83,8 @@ func _ready() -> void:
 		func() -> void:
 			AudioManager.play_sfx("ui_click")
 			EventBus.request_scene_change.emit(&"EPILOGUE", {"act": 1})
+	,
+		0.85
 	)
 	hbox.add_child(epilogue_btn)
 
@@ -93,11 +104,18 @@ func refresh_labels() -> void:
 		var sec: int = clampi(SaveManager.current_sector if SaveManager.has_active_run else 1, 1, 4)
 		_current_boss_btn.text = "⚡ К БОССУ (С" + str(sec) + ")"
 
-func _make_dev_button(text_str: String, font_col: Color, on_press: Callable) -> Button:
+func _make_dev_button(
+	text_str: String,
+	font_col: Color,
+	on_press: Callable,
+	stretch_ratio: float = 1.0
+) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text_str
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_stretch_ratio = stretch_ratio
 	btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(btn, &"default", font_col)
+	UiTheme.apply_button(btn, &"default", font_col, true)
 	btn.pressed.connect(on_press)
 	return btn
 

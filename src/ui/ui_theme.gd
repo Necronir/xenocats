@@ -43,12 +43,17 @@ static func apply_panel(panel: PanelContainer, variation: StringName = &"") -> v
 static func apply_button(
 	btn: Button,
 	variant: StringName = &"default",
-	font_col: Color = Color(-1.0, -1.0, -1.0, -1.0)
+	font_col: Color = Color(-1.0, -1.0, -1.0, -1.0),
+	clip_overflow: bool = false
 ) -> void:
 	if btn == null:
 		return
-	btn.clip_text = true
-	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn.clip_text = clip_overflow
+	btn.text_overrun_behavior = (
+		TextServer.OVERRUN_TRIM_ELLIPSIS
+		if clip_overflow
+		else TextServer.OVERRUN_NO_TRIMMING
+	)
 	btn.focus_mode = Control.FOCUS_ALL
 
 	var style_type: StringName = &"Button"

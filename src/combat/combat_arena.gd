@@ -231,7 +231,7 @@ func _build_visual_hierarchy() -> void:
 	pause_btn.text = "|| МЕНЮ"
 	pause_btn.custom_minimum_size = Vector2(56, 20)
 	pause_btn.add_theme_font_size_override("font_size", 10)
-	_style_combat_button(pause_btn, &"default")
+	_style_combat_button(pause_btn, &"default", false)
 	pause_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		EventBus.pause_requested.emit()
@@ -3469,8 +3469,12 @@ func _is_node_in_combat_menu(ctrl: Control) -> bool:
 		return true
 	return false
 
-func _style_combat_button(btn: Button, style_variant: StringName = &"default") -> void:
-	UiTheme.apply_button(btn, style_variant)
+func _style_combat_button(
+	btn: Button,
+	style_variant: StringName = &"default",
+	clip_overflow: bool = true
+) -> void:
+	UiTheme.apply_button(btn, style_variant, Color(-1.0, -1.0, -1.0, -1.0), clip_overflow)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _target_box != null and _target_box.visible:
