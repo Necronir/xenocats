@@ -223,6 +223,8 @@ func _build_act1_ui() -> void:
 
 	var top_title: Label = Label.new()
 	top_title.text = "АКТ 1: ИЗБА РАЗБОЙНИКОВ // СКАЗКА БРАТЬЕВ ГРИММ"
+	top_title.clip_text = true
+	top_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top_title.add_theme_font_size_override("font_size", 10)
 	top_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	top_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -284,7 +286,7 @@ func _build_act1_ui() -> void:
 	_next_btn.text = "Далее ->"
 	_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_next_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_next_btn, &"default")
+	UiTheme.apply_button(_next_btn, &"default", Color(-1.0, -1.0, -1.0, -1.0), true)
 	_next_btn.pressed.connect(_on_next_line_pressed)
 	bottom_hbox.add_child(_next_btn)
 
@@ -293,7 +295,7 @@ func _build_act1_ui() -> void:
 	_to_concert_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_to_concert_btn.visible = false
 	_to_concert_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_to_concert_btn, &"fusion", Color(1.0, 0.9, 0.35))
+	UiTheme.apply_button(_to_concert_btn, &"fusion", Color(1.0, 0.9, 0.35), true)
 	_to_concert_btn.pressed.connect(start_act_2_concert)
 	bottom_hbox.add_child(_to_concert_btn)
 
@@ -501,7 +503,7 @@ func _build_act2_ui() -> void:
 	_skip_to_hub_btn.position = Vector2(390, 324)
 	_skip_to_hub_btn.size = Vector2(242, 28)
 	_skip_to_hub_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_skip_to_hub_btn, &"fusion", Color(1.0, 0.88, 0.35))
+	UiTheme.apply_button(_skip_to_hub_btn, &"fusion", Color(1.0, 0.88, 0.35), true)
 	_skip_to_hub_btn.pressed.connect(_on_return_to_hub)
 	_act2_root.add_child(_skip_to_hub_btn)
 

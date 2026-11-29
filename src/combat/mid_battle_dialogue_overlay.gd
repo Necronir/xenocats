@@ -326,7 +326,7 @@ func _reclaim_choice_focus() -> void:
 				return
 
 func _style_dialogue_button(btn: Button) -> void:
-	UiTheme.apply_button(btn, &"fusion")
+	UiTheme.apply_button(btn, &"fusion", Color(-1.0, -1.0, -1.0, -1.0), true)
 
 func select_choice(index: int) -> void:
 	if index < 0 or index >= _choices.size():

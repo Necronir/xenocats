@@ -111,10 +111,10 @@ func _ready() -> void:
 	call_deferred(&"_reclaim_focus")
 
 func _style_ok_button(btn: Button) -> void:
-	UiTheme.apply_button(btn, &"fusion", Color(0.4, 1.0, 0.6))
+	UiTheme.apply_button(btn, &"fusion", Color(0.4, 1.0, 0.6), true)
 
 func _style_disable_button(btn: Button) -> void:
-	UiTheme.apply_button(btn, &"danger", Color(1.0, 0.65, 0.55))
+	UiTheme.apply_button(btn, &"danger", Color(1.0, 0.65, 0.55), true)
 
 func _reclaim_focus() -> void:
 	if _closing:

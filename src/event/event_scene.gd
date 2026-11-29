@@ -694,7 +694,7 @@ func _reclaim_choice_focus() -> void:
 				return
 
 func _style_event_button(btn: Button) -> void:
-	UiTheme.apply_button(btn, &"default")
+	UiTheme.apply_button(btn, &"default", Color(-1.0, -1.0, -1.0, -1.0), true)
 
 func _play_inline_video_overlay(video_path: String) -> void:
 	last_video_played = video_path

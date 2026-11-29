@@ -75,7 +75,7 @@ func _build_ui() -> void:
 	_skip_btn.position = Vector2(400, 326)
 	_skip_btn.size = Vector2(232, 26)
 	_skip_btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(_skip_btn, &"fusion", Color(1.0, 0.85, 0.35))
+	UiTheme.apply_button(_skip_btn, &"fusion", Color(1.0, 0.85, 0.35), true)
 	_skip_btn.pressed.connect(_on_skip_pressed)
 	add_child(_skip_btn)
 

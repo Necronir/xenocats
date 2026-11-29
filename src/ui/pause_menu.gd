@@ -159,7 +159,7 @@ func _make_menu_button(
 	btn.text = text_str
 	btn.custom_minimum_size = Vector2(240, 24)
 	btn.add_theme_font_size_override("font_size", 10)
-	UiTheme.apply_button(btn, variant, font_col)
+	UiTheme.apply_button(btn, variant, font_col, true)
 	btn.pressed.connect(on_press)
 	return btn
 

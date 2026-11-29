@@ -247,7 +247,7 @@ func _build_ui() -> void:
 			_selected_cat_idx = i
 			_refresh_view()
 		)
-		_style_garage_button(tab_btn, &"default")
+		_style_garage_button(tab_btn, &"default", true)
 		_cat_tabs_box.add_child(tab_btn)
 
 	# Левая панель: 3 установленных слота (Body, Arms, Legs) + превью меха
@@ -562,7 +562,7 @@ func _refresh_view() -> void:
 		)
 		rep_btn.disabled = missing_hp <= 0 or SaveManager.run_scrap < 12
 		rep_btn.add_theme_font_size_override("font_size", 10)
-		_style_garage_button(rep_btn, &"default")
+		_style_garage_button(rep_btn, &"default", true)
 		var rep_slot_int: int = int(slot)
 		rep_btn.pressed.connect(func() -> void:
 			if SaveManager.run_scrap >= 12:
@@ -656,7 +656,7 @@ func _refresh_view() -> void:
 		else:
 			eq_btn.text = "Установить на " + cat.display_name + " (" + str(proj_w) + "/" + str(proj_cap) + " т)"
 		eq_btn.add_theme_font_size_override("font_size", 10)
-		_style_garage_button(eq_btn, &"equip")
+		_style_garage_button(eq_btn, &"equip", true)
 		var eq_slot_int: int = int(pdata.slot)
 		var eq_col: Color = Color(1.0, 0.42, 0.28, 1.0) if will_overweight else _get_slot_outline_color(eq_slot_int)
 		eq_btn.focus_entered.connect(func() -> void:
@@ -1051,6 +1051,10 @@ func _link_button_focus_neighbors(buttons: Array[Button]) -> void:
 		cur.focus_neighbor_top = cur.get_path_to(prev)
 		cur.focus_neighbor_bottom = cur.get_path_to(nxt)
 
-func _style_garage_button(btn: Button, style_variant: StringName = &"default") -> void:
+func _style_garage_button(
+	btn: Button,
+	style_variant: StringName = &"default",
+	clip_overflow: bool = false
+) -> void:
 	var mapped_variant: StringName = &"fusion" if style_variant == &"equip" else style_variant
-	UiTheme.apply_button(btn, mapped_variant)
+	UiTheme.apply_button(btn, mapped_variant, Color(-1.0, -1.0, -1.0, -1.0), clip_overflow)

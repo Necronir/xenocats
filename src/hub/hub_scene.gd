@@ -191,7 +191,7 @@ func _build_ui() -> void:
 	_ng_cycle_btn.custom_minimum_size = Vector2(165, 34)
 	_ng_cycle_btn.add_theme_font_size_override("font_size", 10)
 	_ng_cycle_btn.visible = false
-	_style_hub_button(_ng_cycle_btn, Color(1.0, 0.85, 0.35))
+	_style_hub_button(_ng_cycle_btn, Color(1.0, 0.85, 0.35), true)
 	_ng_cycle_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		if SaveManager.highest_ng_cycle > 0:
@@ -207,7 +207,7 @@ func _build_ui() -> void:
 	new_run_btn.custom_minimum_size = Vector2(260, 34)
 	new_run_btn.text = "★ НОВЫЙ ЗАБЕГ К ВЫШКЕ БРЕМЕН-4 ★"
 	new_run_btn.add_theme_font_size_override("font_size", 10)
-	_style_hub_button(new_run_btn, Color(0.4, 1.0, 0.55))
+	_style_hub_button(new_run_btn, Color(0.4, 1.0, 0.55), true)
 	new_run_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		SaveManager.start_new_run()
@@ -260,7 +260,7 @@ func _build_ui() -> void:
 	_continue_run_btn = Button.new()
 	_continue_run_btn.custom_minimum_size = Vector2(260, 34)
 	_continue_run_btn.add_theme_font_size_override("font_size", 10)
-	_style_hub_button(_continue_run_btn, Color(0.45, 0.95, 1.0))
+	_style_hub_button(_continue_run_btn, Color(0.45, 0.95, 1.0), true)
 	_continue_run_btn.pressed.connect(func() -> void:
 		AudioManager.play_sfx("ui_click")
 		if not SaveManager.pending_battle.is_empty():
@@ -328,7 +328,7 @@ func _refresh_hub() -> void:
 		else:
 			m_btn.text = "Улучшить (" + str(cost) + " Сплава)"
 			m_btn.disabled = SaveManager.titanium_scrap < cost
-		_style_hub_button(m_btn, Color(0.95, 0.88, 0.45))
+		_style_hub_button(m_btn, Color(0.95, 0.88, 0.45), true)
 		m_btn.pressed.connect(func() -> void:
 			if SaveManager.upgrade_shuttle_module(mkey, cost):
 				AudioManager.play_sfx("heal")
@@ -360,7 +360,7 @@ func _refresh_hub() -> void:
 		else:
 			p_btn.text = String(pk["title"]) + " (" + str(pcost) + " Ядро)"
 			p_btn.disabled = SaveManager.ai_cores < pcost
-		_style_hub_button(p_btn, Color(0.45, 0.95, 1.0))
+		_style_hub_button(p_btn, Color(0.45, 0.95, 1.0), true)
 		p_btn.pressed.connect(func() -> void:
 			if SaveManager.unlock_perk(pid, pcost):
 				AudioManager.play_sfx("qte_perfect")
@@ -403,7 +403,7 @@ func _refresh_hub() -> void:
 		else:
 			t_btn.text = "Вставить кассету"
 			t_btn.disabled = false
-		_style_hub_button(t_btn, Color(0.9, 0.7, 1.0))
+		_style_hub_button(t_btn, Color(0.9, 0.7, 1.0), true)
 		t_btn.pressed.connect(func() -> void:
 			SaveManager.equip_tape(tape.tape_id)
 			AudioManager.play_tape(tape.tape_id)
@@ -514,9 +514,9 @@ func _wire_hub_focus_grid(columns: Array) -> void:
 		if first_col_bottom != null:
 			b3.focus_neighbor_top = b3.get_path_to(first_col_bottom)
 
-func _style_hub_button(btn: Button, font_col: Color) -> void:
+func _style_hub_button(btn: Button, font_col: Color, clip_overflow: bool = false) -> void:
 	var variant: StringName = &"fusion" if btn == _new_run_btn else &"default"
-	UiTheme.apply_button(btn, variant, font_col)
+	UiTheme.apply_button(btn, variant, font_col, clip_overflow)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel != null and _settings_panel.visible:

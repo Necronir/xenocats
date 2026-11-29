@@ -4276,6 +4276,125 @@ func _ready() -> void:
 	assert(not gs_77.fullscreen and gs_77_changes[0] == 2, "_on_web_fullscreen_changed([false]) must reset fullscreen and emit changed")
 	print("[35] Issue #77: Web Fullscreen & Landscape Shell, PWA Export Config & GameSettings Sync verified OK")
 
+	# 36. Verify Issue #79: Buttons in HBoxContainer keep text minimum width (not collapsed to 12px)
+	var probe_btn_default: Button = Button.new()
+	probe_btn_default.text = "⚙ НАСТРОЙКИ"
+	probe_btn_default.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(probe_btn_default, &"default")
+	assert(not probe_btn_default.clip_text, "UiTheme.apply_button default must leave clip_text=false")
+	assert(probe_btn_default.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING, "UiTheme.apply_button default must use OVERRUN_NO_TRIMMING")
+	assert(probe_btn_default.get_combined_minimum_size().x >= 40.0, "Default button minimum width must include text width, got " + str(probe_btn_default.get_combined_minimum_size().x))
+	probe_btn_default.queue_free()
+
+	var probe_btn_clip: Button = Button.new()
+	probe_btn_clip.text = "Длинный текст кнопки"
+	probe_btn_clip.add_theme_font_size_override("font_size", 10)
+	UiTheme.apply_button(probe_btn_clip, &"default", Color(-1.0, -1.0, -1.0, -1.0), true)
+	assert(probe_btn_clip.clip_text and probe_btn_clip.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, "UiTheme.apply_button with clip_overflow=true must enable ellipsis clipping")
+	probe_btn_clip.queue_free()
+
+	var assert_buttons_readable_79: Callable = func(root_ctrl: Node, label_ctx: String) -> void:
+		var q: Array[Dictionary] = [{"node": root_ctrl, "in_scroll": false}]
+		while not q.is_empty():
+			var item: Dictionary = q.pop_front() as Dictionary
+			var cur: Node = item["node"] as Node
+			var in_scroll: bool = bool(item["in_scroll"])
+			if cur is Control:
+				var c: Control = cur as Control
+				if not c.visible:
+					continue
+				if c is Button:
+					var b: Button = c as Button
+					var trimmed: String = b.text.strip_edges()
+					if not trimmed.is_empty():
+						var min_w: float = 32.0 if trimmed.length() >= 3 else 16.0
+						assert(b.size.x >= min_w, label_ctx + " button collapsed: " + b.text + " width=" + str(b.size.x))
+						if not in_scroll:
+							var r: Rect2 = b.get_global_rect()
+							assert(
+								r.position.x >= -1.0 and r.position.y >= -1.0
+								and r.position.x + r.size.x <= 641.0 and r.position.y + r.size.y <= 361.0,
+								label_ctx + " button out of 640x360 bounds: " + b.text + " rect=" + str(r)
+							)
+				if c is ScrollContainer:
+					in_scroll = true
+			for ch: Node in cur.get_children():
+				q.append({"node": ch, "in_scroll": in_scroll})
+
+	var prev_dev_menu_79: bool = SaveManager.settings.dev_menu_enabled if SaveManager.settings != null else false
+	if SaveManager.settings != null:
+		SaveManager.settings.dev_menu_enabled = true
+
+	SaveManager.start_new_run(797979)
+	for ally_id_79: String in ["HOUND", "MULE", "COCK"]:
+		if not SaveManager.has_party_member(ally_id_79):
+			SaveManager.recruit_cat(ally_id_79)
+	if not SaveManager.party.is_empty() and SaveManager.party[0].body_part != null:
+		SaveManager.party[0].body_part.current_hp = maxi(1, SaveManager.party[0].body_part.current_hp - 10)
+	SaveManager.spare_parts_inventory.append({"part_id": "felix_arms", "current_hp": 10})
+	SaveManager.map_graph = MapGenerator.generate_sector_dag(SaveManager.run_seed, SaveManager.current_sector)
+
+	# HubScene + DevMenuBar
+	var hub_79: HubScene = (load("res://src/hub/hub_scene.tscn") as PackedScene).instantiate() as HubScene
+	add_child(hub_79)
+	await get_tree().process_frame
+	assert(hub_79._settings_btn != null and hub_79._settings_btn.size.x >= 50.0, "HubScene _settings_btn must not collapse, got " + str(hub_79._settings_btn.size.x))
+	assert(hub_79._dev_menu_bar != null and hub_79._dev_menu_bar.visible, "HubScene DevMenuBar must be visible when dev_menu_enabled=true")
+	for dev_b: Button in [
+		hub_79._dev_menu_bar._current_boss_btn,
+		hub_79._dev_menu_bar._boss1_btn,
+		hub_79._dev_menu_bar._boss2_btn,
+		hub_79._dev_menu_bar._boss3_btn,
+		hub_79._dev_menu_bar._boss4_btn
+	]:
+		assert(dev_b != null and dev_b.size.x >= 50.0, "DevMenuBar button collapsed: " + dev_b.text + " width=" + str(dev_b.size.x))
+	assert_buttons_readable_79.call(hub_79, "HubScene")
+	hub_79.queue_free()
+	await get_tree().process_frame
+
+	# GarageScene
+	var garage_79: GarageScene = (load("res://src/garage/garage_scene.tscn") as PackedScene).instantiate() as GarageScene
+	add_child(garage_79)
+	await get_tree().process_frame
+	assert(garage_79._repair_all_btn != null and garage_79._repair_all_btn.size.x >= 80.0, "GarageScene _repair_all_btn must not collapse, got " + str(garage_79._repair_all_btn.size.x))
+	assert(garage_79._exit_btn != null and garage_79._exit_btn.size.x >= 70.0, "GarageScene _exit_btn must not collapse, got " + str(garage_79._exit_btn.size.x))
+	assert_buttons_readable_79.call(garage_79, "GarageScene")
+	garage_79.queue_free()
+	await get_tree().process_frame
+
+	# MapScene
+	var map_79: MapScene = (load("res://src/map/map_scene.tscn") as PackedScene).instantiate() as MapScene
+	add_child(map_79)
+	await get_tree().process_frame
+	for top_b: Button in map_79._top_bar_buttons:
+		assert(top_b != null and top_b.size.x >= 36.0, "MapScene top bar button collapsed: " + top_b.text + " width=" + str(top_b.size.x))
+	assert_buttons_readable_79.call(map_79, "MapScene")
+	map_79.queue_free()
+	await get_tree().process_frame
+
+	# EpilogueScene Act 1
+	var ep_79: EpilogueScene = (load("res://src/epilogue/epilogue_scene.tscn") as PackedScene).instantiate() as EpilogueScene
+	ep_79.setup_epilogue({"act": 1})
+	add_child(ep_79)
+	await get_tree().process_frame
+	assert(ep_79._skip_cabin_btn != null and ep_79._skip_cabin_btn.size.x >= 90.0, "EpilogueScene _skip_cabin_btn must not collapse, got " + str(ep_79._skip_cabin_btn.size.x))
+	assert_buttons_readable_79.call(ep_79, "EpilogueScene")
+	ep_79.queue_free()
+	await get_tree().process_frame
+
+	# CombatArena
+	var arena_79: CombatArena = (load("res://src/combat/combat_arena.tscn") as PackedScene).instantiate() as CombatArena
+	arena_79.setup_battle({"node_id": 79, "node_type": "COMBAT"})
+	add_child(arena_79)
+	await get_tree().process_frame
+	assert_buttons_readable_79.call(arena_79, "CombatArena")
+	arena_79.queue_free()
+	await get_tree().process_frame
+
+	if SaveManager.settings != null:
+		SaveManager.settings.dev_menu_enabled = prev_dev_menu_79
+	print("[36] Issue #79: Button sizing in HBoxContainer & DevMenuBar layout verified OK")
+
 	AudioManager.stop_music()
 	await get_tree().process_frame
 	SaveManager.delete_run_save()
