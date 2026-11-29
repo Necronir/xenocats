@@ -93,7 +93,13 @@ func _build_ui() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	bg.modulate = Color(0.45, 0.5, 0.65, 1.0)
 	var sec: int = clampi(SaveManager.current_sector, 1, 4)
-	var bg_path: String = "res://assets/sprites/backgrounds/bg_sector" + str(sec) + ".png"
+	var is_prologue_bg: bool = (
+		SaveManager.story_progression != null
+		and SaveManager.story_progression.current_phase == StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT
+		and sec == 1
+	)
+	var bg_sec: int = 3 if is_prologue_bg else sec
+	var bg_path: String = "res://assets/sprites/backgrounds/bg_sector" + str(bg_sec) + ".png"
 	if ResourceLoader.exists(bg_path):
 		bg.texture = load(bg_path) as Texture2D
 	add_child(bg)
@@ -309,7 +315,7 @@ func _on_continue_pressed() -> void:
 		SaveManager.advance_to_next_sector()
 	elif action == "finish_run":
 		SaveManager.delete_run_save()
-	else:
+	elif SaveManager.has_active_run:
 		SaveManager.save_run()
 
 	var next_sc: StringName = _payload.get("next_scene", &"MAP")

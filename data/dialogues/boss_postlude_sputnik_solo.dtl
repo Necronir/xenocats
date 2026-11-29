@@ -9,7 +9,7 @@ felix (glitch): Из темноты аппаратного зала выходи
 felix (battle): К-кто ты такой?!
 [image path="res://assets/photos/1-4b-trubadur-apperiance.jpg"]
 felix (battle): К его гитаре подключены четыре колоссальных генератора энергии — Синий, Красный, Жёлтый и Фиолетовый!
-[sound path="res://assets/audio/sfx/qte_hit.wav"]
+[sound path="res://assets/audio/sfx/qte_perfect.wav"]
 [image path="res://assets/photos/1-5b-trubadur-win.jpg"]
 felix (battle): Я молниеносно бью лазерными когтями и разношу Синий генератор!
 felix (shocked): Но остальные три генератора вспыхивают слепящим пламенем! Гитара ревёт, как авиационная турбина!

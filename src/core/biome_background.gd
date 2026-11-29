@@ -179,8 +179,10 @@ class _GroundFxNode extends Node2D:
 					draw_rect(Rect2(float(cx) + ox, 166.0, 2.0, 18.0), s_col)
 
 
-static func biome_id_for_sector(sector: int) -> StringName:
+static func biome_id_for_sector(sector: int, story_phase: int = -1) -> StringName:
 	var sec: int = clampi(sector, 1, 4)
+	if story_phase == int(StoryProgressionData.StoryPhase.CYCLE_0_SOLO_CAT) and sec == 1:
+		return BIOME_SECTOR_3
 	match sec:
 		1:
 			return BIOME_SECTOR_1
