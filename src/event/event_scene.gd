@@ -8,7 +8,9 @@ var _payload: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _dev_menu_bar: DevMenuBar = null
+var _main_panel: PanelContainer = null
 var _illustration_panel: PanelContainer = null
+var _illustration_clip: Control = null
 var _illustration_rect: TextureRect = null
 var _portrait_rect: TextureRect = null
 var _speaker_label: Label = null
@@ -22,6 +24,13 @@ var _choices: Array[Dictionary] = []
 var _line_cursor: int = 0
 var _active_video_overlay: VideoPlayerScene = null
 var last_video_played: String = ""
+var _current_illustration_tex: Texture2D = null
+var _ken_burns_tween: Tween = null
+var _ken_burns_dir: int = 1
+var _typewriter_tween: Tween = null
+var _is_typing: bool = false
+
+const TYPEWRITER_CHARS_PER_SEC: float = 55.0
 
 const TIMELINE_FILES: Array[String] = [
 	"res://data/dialogues/event_scrap_container.dtl",
@@ -69,6 +78,14 @@ func _ready() -> void:
 	_parse_dtl_timeline(tl_path)
 	_render_dialogue_state()
 
+func _exit_tree() -> void:
+	if _typewriter_tween != null and _typewriter_tween.is_valid():
+		_typewriter_tween.kill()
+		_typewriter_tween = null
+	if _ken_burns_tween != null and _ken_burns_tween.is_valid():
+		_ken_burns_tween.kill()
+		_ken_burns_tween = null
+
 func _build_ui() -> void:
 	var bg: TextureRect = TextureRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -96,6 +113,8 @@ func _build_ui() -> void:
 	main_panel.position = Vector2(20, 24)
 	main_panel.size = Vector2(600, 328)
 	main_panel.add_theme_stylebox_override("panel", st)
+	main_panel.gui_input.connect(_on_dialogue_area_gui_input)
+	_main_panel = main_panel
 	add_child(main_panel)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
@@ -108,7 +127,7 @@ func _build_ui() -> void:
 	top_title.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
 	root_vbox.add_child(top_title)
 
-	# Сюжетная иллюстрация («история в картинках»)
+	# Сюжетная иллюстрация («история в картинках») с контейнером обрезки для Ken Burns
 	_illustration_panel = PanelContainer.new()
 	_illustration_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var pic_st: StyleBoxFlat = StyleBoxFlat.new()
@@ -119,12 +138,21 @@ func _build_ui() -> void:
 	_illustration_panel.add_theme_stylebox_override("panel", pic_st)
 	root_vbox.add_child(_illustration_panel)
 
+	_illustration_clip = Control.new()
+	_illustration_clip.name = "IllustrationClip"
+	_illustration_clip.clip_contents = true
+	_illustration_clip.custom_minimum_size = Vector2(256, 144)
+	_illustration_clip.mouse_filter = Control.MOUSE_FILTER_PASS
+	_illustration_panel.add_child(_illustration_clip)
+
 	_illustration_rect = TextureRect.new()
 	_illustration_rect.custom_minimum_size = Vector2(256, 144)
+	_illustration_rect.size = Vector2(256, 144)
 	_illustration_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_illustration_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_illustration_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_illustration_panel.add_child(_illustration_rect)
+	_illustration_rect.mouse_filter = Control.MOUSE_FILTER_PASS
+	_illustration_clip.add_child(_illustration_rect)
 
 	# Портрет говорящего персонажа + Диалоговое окно
 	var speaker_hbox: HBoxContainer = HBoxContainer.new()
@@ -150,6 +178,8 @@ func _build_ui() -> void:
 	_dialogue_text = RichTextLabel.new()
 	_dialogue_text.custom_minimum_size = Vector2(480, 54)
 	_dialogue_text.bbcode_enabled = true
+	_dialogue_text.mouse_filter = Control.MOUSE_FILTER_PASS
+	_dialogue_text.gui_input.connect(_on_dialogue_area_gui_input)
 	_dialogue_text.add_theme_font_size_override("normal_font_size", 9)
 	text_vbox.add_child(_dialogue_text)
 
@@ -169,7 +199,7 @@ func _build_ui() -> void:
 	_continue_btn.text = String(_payload.get("continue_text", "ВЕРНУТЬСЯ НА КАРТУ ->"))
 	_continue_btn.visible = false
 	_continue_btn.add_theme_font_size_override("font_size", 10)
-	_continue_btn.pressed.connect(_on_continue_pressed)
+	_continue_btn.pressed.connect(_on_continue_btn_pressed)
 	root_vbox.add_child(_continue_btn)
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -205,13 +235,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _advance_dialogue_or_continue() -> bool:
+	if is_typewriter_active():
+		complete_typewriter()
+		return true
 	if _continue_btn != null and _continue_btn.visible:
 		_on_continue_pressed()
 		return true
 	elif _choices_box != null:
 		var buttons: Array[Button] = []
 		for child: Node in _choices_box.get_children():
-			if child is Button and not (child as Button).disabled:
+			if is_instance_valid(child) and not child.is_queued_for_deletion() and child is Button and not (child as Button).disabled:
 				buttons.append(child as Button)
 		if buttons.size() == 1:
 			buttons[0].emit_signal("pressed")
@@ -225,6 +258,57 @@ func _advance_dialogue_or_continue() -> bool:
 				buttons[0].grab_focus()
 				return true
 	return false
+
+func _on_continue_btn_pressed() -> void:
+	if is_typewriter_active():
+		complete_typewriter()
+		return
+	_on_continue_pressed()
+
+func _on_dialogue_area_gui_input(event: InputEvent) -> void:
+	if _active_video_overlay != null and is_instance_valid(_active_video_overlay):
+		return
+	var is_tap: bool = (
+		(event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT)
+		or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+	)
+	if is_tap and is_typewriter_active():
+		complete_typewriter()
+		get_viewport().set_input_as_handled()
+
+func is_typewriter_active() -> bool:
+	return _is_typing and _dialogue_text != null and _dialogue_text.visible_ratio < 0.999
+
+func _start_typewriter(text_body: String) -> void:
+	if _typewriter_tween != null and _typewriter_tween.is_valid():
+		_typewriter_tween.kill()
+		_typewriter_tween = null
+	if _dialogue_text == null:
+		_is_typing = false
+		return
+	_dialogue_text.text = text_body
+	var char_count: int = maxi(_dialogue_text.get_total_character_count(), text_body.length())
+	if char_count <= 0:
+		_dialogue_text.visible_ratio = 1.0
+		_is_typing = false
+		return
+	_dialogue_text.visible_ratio = 0.0
+	_is_typing = true
+	var dur: float = clampf(float(char_count) / TYPEWRITER_CHARS_PER_SEC, 0.25, 2.4)
+	_typewriter_tween = create_tween()
+	_typewriter_tween.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+	_typewriter_tween.tween_property(_dialogue_text, "visible_ratio", 1.0, dur)
+	_typewriter_tween.tween_callback(func() -> void:
+		_is_typing = false
+	)
+
+func complete_typewriter() -> void:
+	if _typewriter_tween != null and _typewriter_tween.is_valid():
+		_typewriter_tween.kill()
+		_typewriter_tween = null
+	_is_typing = false
+	if _dialogue_text != null:
+		_dialogue_text.visible_ratio = 1.0
 
 func _on_continue_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
@@ -242,6 +326,10 @@ func _on_continue_pressed() -> void:
 
 func _update_illustration(tex: Texture2D) -> void:
 	if tex == null:
+		if _ken_burns_tween != null and _ken_burns_tween.is_valid():
+			_ken_burns_tween.kill()
+			_ken_burns_tween = null
+		_current_illustration_tex = null
 		_illustration_panel.visible = false
 		return
 
@@ -261,7 +349,39 @@ func _update_illustration(tex: Texture2D) -> void:
 		target_h = max_h
 		target_w = round(target_h * aspect)
 
-	_illustration_rect.custom_minimum_size = Vector2(target_w, target_h)
+	var frame_size: Vector2 = Vector2(target_w, target_h)
+	if _illustration_clip != null:
+		_illustration_clip.custom_minimum_size = frame_size
+	_illustration_rect.custom_minimum_size = frame_size
+	_illustration_rect.size = frame_size
+
+	if tex != _current_illustration_tex or _ken_burns_tween == null or not _ken_burns_tween.is_valid():
+		_current_illustration_tex = tex
+		_ken_burns_dir = -_ken_burns_dir
+		_start_ken_burns(frame_size)
+
+func _start_ken_burns(frame_size: Vector2) -> void:
+	if _ken_burns_tween != null and _ken_burns_tween.is_valid():
+		_ken_burns_tween.kill()
+		_ken_burns_tween = null
+	if _illustration_rect == null:
+		return
+	_illustration_rect.pivot_offset = frame_size * 0.5
+	var start_pos: Vector2 = Vector2(-3.0 * float(_ken_burns_dir), -1.5)
+	var end_pos: Vector2 = Vector2(3.0 * float(_ken_burns_dir), 1.5)
+	_illustration_rect.scale = Vector2(1.03, 1.03)
+	_illustration_rect.position = start_pos
+
+	if not is_inside_tree():
+		return
+	_ken_burns_tween = create_tween()
+	_ken_burns_tween.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+	_ken_burns_tween.set_loops()
+	_ken_burns_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_ken_burns_tween.tween_property(_illustration_rect, "scale", Vector2(1.10, 1.10), 8.0)
+	_ken_burns_tween.parallel().tween_property(_illustration_rect, "position", end_pos, 8.0)
+	_ken_burns_tween.tween_property(_illustration_rect, "scale", Vector2(1.03, 1.03), 8.0)
+	_ken_burns_tween.parallel().tween_property(_illustration_rect, "position", start_pos, 8.0)
 
 
 func _apply_glitch_visuals(mood: String, text_body: String) -> void:
@@ -310,6 +430,7 @@ func _parse_dtl_timeline(path: String) -> void:
 
 func _render_dialogue_state() -> void:
 	for child: Node in _choices_box.get_children():
+		_choices_box.remove_child(child)
 		child.queue_free()
 
 	if _line_cursor < _lines.size():
@@ -358,7 +479,7 @@ func _render_dialogue_state() -> void:
 
 		_speaker_label.text = String(SPEAKER_NAMES.get(cid, cid.to_upper())) + " [" + mood.to_upper() + "]"
 		var text_body: String = String(item["text"])
-		_dialogue_text.text = text_body
+		_start_typewriter(text_body)
 		_apply_glitch_visuals(mood, text_body)
 
 		# Прогрессивная сюжетная мелодия, темы боссов и финальный концерт с Резонатором (Issue #9)
@@ -409,6 +530,9 @@ func _render_dialogue_state() -> void:
 			next_btn.add_theme_font_size_override("font_size", 10)
 			_style_event_button(next_btn)
 			next_btn.pressed.connect(func() -> void:
+				if is_typewriter_active():
+					complete_typewriter()
+					return
 				AudioManager.play_sfx("ui_click")
 				_line_cursor += 1
 				_render_dialogue_state()
@@ -434,6 +558,9 @@ func _render_dialogue_state() -> void:
 		_style_event_button(c_btn)
 		var ch_ref: Dictionary = ch
 		c_btn.pressed.connect(func() -> void:
+			if is_typewriter_active():
+				complete_typewriter()
+				return
 			AudioManager.play_sfx("ui_click")
 			_on_choice_selected(ch_ref)
 		)
@@ -471,6 +598,7 @@ func _on_dialogic_signal_event(argument: Variant) -> void:
 
 func _on_eventbus_dialogic_reward(event_code: String, _amount: int) -> void:
 	for child: Node in _choices_box.get_children():
+		_choices_box.remove_child(child)
 		child.queue_free()
 
 	var summary: String = ""
@@ -538,6 +666,8 @@ func _on_eventbus_dialogic_reward(event_code: String, _amount: int) -> void:
 	_outcome_label.visible = true
 	_continue_btn.text = String(_payload.get("continue_text", "ВЕРНУТЬСЯ НА КАРТУ ->"))
 	_continue_btn.visible = true
+	_continue_btn.grab_focus()
+	call_deferred("_reclaim_choice_focus")
 
 
 func _link_button_focus_neighbors(buttons: Array[Button]) -> void:
@@ -567,7 +697,7 @@ func _reclaim_choice_focus() -> void:
 		return
 	if _choices_box != null:
 		for child: Node in _choices_box.get_children():
-			if child is Button and not (child as Button).disabled:
+			if is_instance_valid(child) and not child.is_queued_for_deletion() and child is Button and not (child as Button).disabled:
 				(child as Button).grab_focus()
 				return
 

@@ -14,6 +14,12 @@ var _cat_tabs_box: HBoxContainer = null
 var _cat_details_box: VBoxContainer = null
 var _inventory_box: VBoxContainer = null
 var _right_scroll: ScrollContainer = null
+var _preview_ctrl: Control = null
+var _holo_backdrop: Control = null
+var _holo_scanner_overlay: Control = null
+var _holo_scan_glow: Sprite2D = null
+var _rig_root: Node2D = null
+var _vfx_layer: Node2D = null
 var _preview_body: Sprite2D = null
 var _preview_arms: Sprite2D = null
 var _preview_legs: Sprite2D = null
@@ -21,6 +27,16 @@ var _preview_arms_joint: Marker2D = null
 var _preview_legs_joint: Marker2D = null
 var _highlighted_slot: int = int(PartData.PartSlot.BODY)
 var _preview_eye_glows: Array[Sprite2D] = []
+var _holo_anim_time: float = 0.0
+var _scan_phase: float = 0.0
+var _mount_flash_alpha: float = 0.0
+var _mount_flash_pos: Vector2 = Vector2(48.0, 120.0)
+var _mount_flash_color: Color = Color(1.0, 0.92, 0.45, 1.0)
+var _welding_sparks: Array[Dictionary] = []
+var _part_punch_tweens: Dictionary = {}
+
+const RIG_BASE_POS: Vector2 = Vector2(48.0, 120.0)
+const HOLO_DECK_Y: float = 198.0
 
 func setup_garage(payload: Dictionary) -> void:
 	_payload = payload
@@ -46,6 +62,49 @@ func _ready() -> void:
 		_repair_all_btn.grab_focus()
 	elif _exit_btn != null:
 		_exit_btn.grab_focus()
+
+func _process(delta: float) -> void:
+	_holo_anim_time += delta
+	_scan_phase = fmod(_scan_phase + delta * 0.42, 1.0)
+	if _rig_root != null:
+		_rig_root.position = RIG_BASE_POS + Vector2(0.0, sin(_holo_anim_time * 2.4) * 1.4)
+	if _holo_scan_glow != null:
+		var ping_pong: float = 1.0 - absf(_scan_phase * 2.0 - 1.0)
+		var scan_y: float = lerpf(22.0, HOLO_DECK_Y - 4.0, ping_pong)
+		_holo_scan_glow.position = Vector2(48.0, scan_y)
+	if _mount_flash_alpha > 0.0:
+		_mount_flash_alpha = maxf(0.0, _mount_flash_alpha - delta * 3.4)
+	if not _welding_sparks.is_empty():
+		var surviving: Array[Dictionary] = []
+		for sp_raw: Dictionary in _welding_sparks:
+			var sp: Dictionary = sp_raw
+			var age: float = float(sp.get("age", 0.0)) + delta
+			var max_age: float = float(sp.get("max_age", 0.45))
+			if age < max_age:
+				var p: Vector2 = sp.get("pos", Vector2.ZERO) as Vector2
+				var v: Vector2 = sp.get("vel", Vector2.ZERO) as Vector2
+				v.y += 280.0 * delta
+				p += v * delta
+				if p.y > HOLO_DECK_Y and v.y > 0.0:
+					p.y = HOLO_DECK_Y
+					v.y = -v.y * 0.45
+					v.x *= 0.72
+				sp["pos"] = p
+				sp["vel"] = v
+				sp["age"] = age
+				surviving.append(sp)
+		_welding_sparks = surviving
+	if _holo_backdrop != null:
+		_holo_backdrop.queue_redraw()
+	if _holo_scanner_overlay != null:
+		_holo_scanner_overlay.queue_redraw()
+
+func _exit_tree() -> void:
+	for k: Variant in _part_punch_tweens.keys():
+		var tw: Tween = _part_punch_tweens[k] as Tween
+		if tw != null and tw.is_valid():
+			tw.kill()
+	_part_punch_tweens.clear()
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Нажатие B на геймпаде или ESC - выход
@@ -207,20 +266,29 @@ func _build_ui() -> void:
 	left_hbox.add_theme_constant_override("separation", 8)
 	left_panel.add_child(left_hbox)
 
-	# Визуальный стенд кота
-	var preview_ctrl: Control = Control.new()
-	preview_ctrl.custom_minimum_size = Vector2(96, 250)
-	left_hbox.add_child(preview_ctrl)
+	# Визуальный стенд кота (голографическая платформа + чертёжная сетка + сканер)
+	_preview_ctrl = Control.new()
+	_preview_ctrl.name = "HoloPreviewStand"
+	_preview_ctrl.custom_minimum_size = Vector2(96, 250)
+	_preview_ctrl.clip_contents = true
+	left_hbox.add_child(_preview_ctrl)
 
-	var rig_root: Node2D = Node2D.new()
-	rig_root.position = Vector2(48, 120)
-	rig_root.scale = Vector2(1.8, 1.8)
-	preview_ctrl.add_child(rig_root)
+	_holo_backdrop = Control.new()
+	_holo_backdrop.name = "HoloBlueprintBackdrop"
+	_holo_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_holo_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_holo_backdrop.draw.connect(_on_holo_backdrop_draw)
+	_preview_ctrl.add_child(_holo_backdrop)
+
+	_rig_root = Node2D.new()
+	_rig_root.position = RIG_BASE_POS
+	_rig_root.scale = Vector2(1.8, 1.8)
+	_preview_ctrl.add_child(_rig_root)
 
 	_preview_body = Sprite2D.new()
 	_preview_body.name = "BodySprite"
 	_preview_body.position = Vector2(0, -4)
-	rig_root.add_child(_preview_body)
+	_rig_root.add_child(_preview_body)
 
 	_preview_legs_joint = Marker2D.new()
 	_preview_legs_joint.name = "LegsJoint"
@@ -240,6 +308,30 @@ func _build_ui() -> void:
 	_preview_arms = Sprite2D.new()
 	_preview_arms.name = "ArmsSprite"
 	_preview_arms_joint.add_child(_preview_arms)
+
+	_holo_scan_glow = ShaderLibrary.create_additive_glow_sprite(
+		ShaderLibrary.GLOW_BEAM_TEX_PATH,
+		Color(0.28, 0.95, 1.0, 0.45),
+		Vector2(48.0, 120.0),
+		Vector2(2.4, 0.35),
+		"HoloScanBeamGlow"
+	)
+	_holo_scan_glow.z_index = 3
+	_preview_ctrl.add_child(_holo_scan_glow)
+
+	_holo_scanner_overlay = Control.new()
+	_holo_scanner_overlay.name = "HoloScannerOverlay"
+	_holo_scanner_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_holo_scanner_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_holo_scanner_overlay.z_index = 4
+	_holo_scanner_overlay.draw.connect(_on_holo_scanner_draw)
+	_preview_ctrl.add_child(_holo_scanner_overlay)
+
+	_vfx_layer = Node2D.new()
+	_vfx_layer.name = "GarageVFXLayer"
+	_vfx_layer.z_index = 8
+	_vfx_layer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_preview_ctrl.add_child(_vfx_layer)
 
 	_cat_details_box = VBoxContainer.new()
 	_cat_details_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -335,6 +427,7 @@ func _refresh_view() -> void:
 	_preview_eye_glows = ShaderLibrary.attach_eye_glows(_preview_body, eye_specs)
 
 	for child: Node in _cat_details_box.get_children():
+		_cat_details_box.remove_child(child)
 		child.queue_free()
 
 	var title: Label = Label.new()
@@ -414,8 +507,17 @@ func _refresh_view() -> void:
 		slot_card.add_theme_constant_override("separation", 1)
 		_cat_details_box.add_child(slot_card)
 
+		var slot_col: Color = _get_slot_outline_color(int(slot))
+		slot_card.mouse_entered.connect(func() -> void:
+			set_highlighted_slot(int(slot), slot_col)
+		)
+
 		var s_lbl: Label = Label.new()
 		s_lbl.add_theme_font_size_override("font_size", 9)
+		s_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		s_lbl.mouse_entered.connect(func() -> void:
+			set_highlighted_slot(int(slot), slot_col)
+		)
 		var slot_ru: String = PartData.slot_to_russian(slot)
 		var p_name: String = part.data.part_name if (part != null and part.data != null) else "Пусто"
 		s_lbl.text = (
@@ -435,6 +537,10 @@ func _refresh_view() -> void:
 					sk_names.append(sk.skill_name)
 		var sk_lbl: Label = Label.new()
 		sk_lbl.add_theme_font_size_override("font_size", 8)
+		sk_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		sk_lbl.mouse_entered.connect(func() -> void:
+			set_highlighted_slot(int(slot), slot_col)
+		)
 		sk_lbl.text = "Навыки: " + (", ".join(sk_names) if not sk_names.is_empty() else "Пассивный узел")
 		slot_card.add_child(sk_lbl)
 
@@ -448,6 +554,7 @@ func _refresh_view() -> void:
 		rep_btn.disabled = missing_hp <= 0 or SaveManager.run_scrap < 12
 		rep_btn.add_theme_font_size_override("font_size", 8)
 		_style_garage_button(rep_btn, &"default")
+		var rep_slot_int: int = int(slot)
 		rep_btn.pressed.connect(func() -> void:
 			if SaveManager.run_scrap >= 12:
 				SaveManager.add_run_scrap(-12)
@@ -455,19 +562,22 @@ func _refresh_view() -> void:
 				AudioManager.play_sfx("heal")
 				SaveManager.save_run()
 				_refresh_view()
+				set_highlighted_slot(rep_slot_int, _get_slot_outline_color(rep_slot_int))
+				trigger_part_vfx(rep_slot_int, true)
+				call_deferred("_reclaim_garage_focus")
 		)
-		var slot_col: Color = _get_slot_outline_color(int(slot))
 		rep_btn.focus_entered.connect(func() -> void:
-			set_highlighted_slot(int(slot), slot_col)
+			set_highlighted_slot(rep_slot_int, slot_col)
 		)
 		rep_btn.mouse_entered.connect(func() -> void:
-			set_highlighted_slot(int(slot), slot_col)
+			set_highlighted_slot(rep_slot_int, slot_col)
 		)
 		slot_card.add_child(rep_btn)
 		repair_buttons.append(rep_btn)
 
 	# Перестраиваем склад запчастей
 	for child2: Node in _inventory_box.get_children():
+		_inventory_box.remove_child(child2)
 		child2.queue_free()
 
 	var inv_buttons: Array[Button] = []
@@ -620,7 +730,11 @@ func _equip_inventory_part(inv_index: int, new_pdata: PartData, saved_hp: int = 
 
 	AudioManager.play_sfx("heal")
 	SaveManager.save_run()
+	var equipped_slot: int = int(new_pdata.slot)
 	_refresh_view()
+	set_highlighted_slot(equipped_slot, _get_slot_outline_color(equipped_slot))
+	trigger_part_vfx(equipped_slot, false)
+	call_deferred("_reclaim_garage_focus")
 
 func _on_repair_all_pressed() -> void:
 	if SaveManager.run_scrap < 35:
@@ -638,6 +752,232 @@ func _on_repair_all_pressed() -> void:
 	AudioManager.play_sfx("heal")
 	SaveManager.save_run()
 	_refresh_view()
+	trigger_repair_all_vfx()
+	call_deferred("_reclaim_garage_focus")
+
+func _get_slot_preview_local_pos(slot: int) -> Vector2:
+	var rig_pos: Vector2 = _rig_root.position if _rig_root != null else RIG_BASE_POS
+	match slot:
+		int(PartData.PartSlot.ARMS):
+			if _preview_body != null and _preview_arms_joint != null:
+				return rig_pos + (_preview_body.position + _preview_arms_joint.position) * 1.8
+			return rig_pos + Vector2(8.0, 0.0)
+		int(PartData.PartSlot.LEGS):
+			if _preview_body != null and _preview_legs_joint != null:
+				return rig_pos + (_preview_body.position + _preview_legs_joint.position) * 1.8
+			return rig_pos + Vector2(0.0, 26.0)
+	return rig_pos + Vector2(0.0, -8.0)
+
+func trigger_part_vfx(slot: int, is_repair: bool = false) -> void:
+	var clamped_slot: int = clampi(slot, int(PartData.PartSlot.BODY), int(PartData.PartSlot.LEGS))
+	var local_pos: Vector2 = _get_slot_preview_local_pos(clamped_slot)
+	_mount_flash_pos = local_pos
+	_mount_flash_alpha = 1.0
+	_mount_flash_color = Color(0.4, 1.0, 0.85, 1.0) if is_repair else Color(1.0, 0.92, 0.42, 1.0)
+
+	if _vfx_layer != null and is_instance_valid(_vfx_layer):
+		var flash_spr: Sprite2D = ShaderLibrary.create_additive_glow_sprite(
+			ShaderLibrary.GLOW_ORB_TEX_PATH,
+			_mount_flash_color,
+			local_pos,
+			Vector2(0.55, 0.55),
+			"MountFlashGlow"
+		)
+		flash_spr.process_mode = Node.PROCESS_MODE_PAUSABLE
+		_vfx_layer.add_child(flash_spr)
+		if is_inside_tree():
+			var f_tw: Tween = create_tween()
+			f_tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+			f_tw.tween_property(flash_spr, "scale", Vector2(1.45, 1.45), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			f_tw.parallel().tween_property(flash_spr, "modulate:a", 0.0, 0.28)
+			f_tw.tween_callback(flash_spr.queue_free)
+
+		var sparks: CPUParticles2D = CPUParticles2D.new()
+		sparks.name = "WeldingSparks"
+		sparks.position = local_pos
+		sparks.process_mode = Node.PROCESS_MODE_PAUSABLE
+		sparks.one_shot = true
+		sparks.explosiveness = 0.85
+		sparks.amount = 16
+		sparks.lifetime = 0.45
+		sparks.direction = Vector2(0.0, -1.0)
+		sparks.spread = 160.0
+		sparks.initial_velocity_min = 42.0
+		sparks.initial_velocity_max = 105.0
+		sparks.gravity = Vector2(0.0, 260.0)
+		sparks.scale_amount_min = 1.2
+		sparks.scale_amount_max = 2.4
+		sparks.color = Color(0.55, 1.0, 0.92, 1.0) if is_repair else Color(1.0, 0.88, 0.35, 1.0)
+		sparks.emitting = true
+		_vfx_layer.add_child(sparks)
+		if is_inside_tree():
+			var s_tw: Tween = create_tween()
+			s_tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+			s_tw.tween_interval(0.6)
+			s_tw.tween_callback(sparks.queue_free)
+
+	for i: int in range(14):
+		var ang: float = (TAU * float(i) / 14.0) + float(clamped_slot) * 0.35
+		var spd: float = 36.0 + float((i * 19) % 58)
+		_welding_sparks.append({
+			"pos": local_pos,
+			"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 34.0),
+			"age": 0.0,
+			"max_age": 0.38 + float(i % 4) * 0.06,
+			"col": Color(0.55, 1.0, 0.9, 1.0) if (is_repair and i % 2 == 0) else Color(1.0, 0.78, 0.28, 1.0)
+		})
+
+	_play_part_mount_punch(clamped_slot)
+	if _holo_scanner_overlay != null:
+		_holo_scanner_overlay.queue_redraw()
+
+func trigger_repair_all_vfx() -> void:
+	for s_val: int in [int(PartData.PartSlot.BODY), int(PartData.PartSlot.ARMS), int(PartData.PartSlot.LEGS)]:
+		trigger_part_vfx(s_val, true)
+
+func _play_part_mount_punch(slot: int) -> void:
+	var spr: Sprite2D = null
+	match slot:
+		int(PartData.PartSlot.BODY):
+			spr = _preview_body
+		int(PartData.PartSlot.ARMS):
+			spr = _preview_arms
+		int(PartData.PartSlot.LEGS):
+			spr = _preview_legs
+	if spr == null or not is_instance_valid(spr) or not is_inside_tree():
+		return
+	if _part_punch_tweens.has(slot):
+		var old_tw: Tween = _part_punch_tweens[slot] as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	spr.scale = Vector2(1.16, 0.88)
+	var tw: Tween = create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_BOUND)
+	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(spr, "scale", Vector2.ONE, 0.2)
+	_part_punch_tweens[slot] = tw
+
+func _on_holo_backdrop_draw() -> void:
+	if _holo_backdrop == null:
+		return
+	var sz: Vector2 = _holo_backdrop.size
+	if sz.x <= 1.0 or sz.y <= 1.0:
+		sz = Vector2(96.0, 250.0)
+	_holo_backdrop.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.03, 0.07, 0.13, 0.94))
+
+	var minor_col: Color = Color(0.12, 0.42, 0.58, 0.22)
+	var major_col: Color = Color(0.2, 0.65, 0.85, 0.36)
+	var gx: float = 0.0
+	var idx_x: int = 0
+	while gx <= sz.x:
+		_holo_backdrop.draw_line(Vector2(gx, 0.0), Vector2(gx, sz.y), major_col if (idx_x % 3 == 0) else minor_col, 1.0)
+		gx += 8.0
+		idx_x += 1
+	var gy: float = 0.0
+	var idx_y: int = 0
+	while gy <= sz.y:
+		_holo_backdrop.draw_line(Vector2(0.0, gy), Vector2(sz.x, gy), major_col if (idx_y % 3 == 0) else minor_col, 1.0)
+		gy += 8.0
+		idx_y += 1
+
+	var cx: float = sz.x * 0.5
+	_holo_backdrop.draw_line(Vector2(cx, 8.0), Vector2(cx, HOLO_DECK_Y), Color(0.25, 0.78, 0.95, 0.22), 1.0)
+
+	# Проекционный световой конус снизу
+	var cone_pts: PackedVector2Array = PackedVector2Array([
+		Vector2(cx - 34.0, HOLO_DECK_Y),
+		Vector2(cx + 34.0, HOLO_DECK_Y),
+		Vector2(cx + 22.0, 32.0),
+		Vector2(cx - 22.0, 32.0)
+	])
+	_holo_backdrop.draw_colored_polygon(cone_pts, Color(0.18, 0.72, 0.95, 0.08))
+
+	# Концентрические голографические эллипсы платформы
+	var deck_center: Vector2 = Vector2(cx, HOLO_DECK_Y)
+	var pulse: float = 0.75 + 0.25 * sin(_holo_anim_time * 3.2)
+	for ring_idx: int in range(3):
+		var rx: float = 36.0 - float(ring_idx) * 9.0
+		var ry: float = 10.0 - float(ring_idx) * 2.5
+		var ring_pts: PackedVector2Array = PackedVector2Array()
+		for seg: int in range(25):
+			var a: float = TAU * float(seg) / 24.0
+			ring_pts.append(deck_center + Vector2(cos(a) * rx, sin(a) * ry))
+		var r_col: Color = Color(0.3, 0.92, 1.0, (0.78 - float(ring_idx) * 0.18) * pulse)
+		_holo_backdrop.draw_polyline(ring_pts, r_col, 1.5 if ring_idx == 0 else 1.0)
+
+	# Угловые тех-скобки рамки стенда
+	var frame_col: Color = Color(0.35, 0.92, 1.0, 0.85)
+	_holo_backdrop.draw_line(Vector2(3.0, 3.0), Vector2(14.0, 3.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(3.0, 3.0), Vector2(3.0, 14.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(sz.x - 3.0, 3.0), Vector2(sz.x - 14.0, 3.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(sz.x - 3.0, 3.0), Vector2(sz.x - 3.0, 14.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(3.0, sz.y - 3.0), Vector2(14.0, sz.y - 3.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(3.0, sz.y - 3.0), Vector2(3.0, sz.y - 14.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(sz.x - 3.0, sz.y - 3.0), Vector2(sz.x - 14.0, sz.y - 3.0), frame_col, 1.4)
+	_holo_backdrop.draw_line(Vector2(sz.x - 3.0, sz.y - 3.0), Vector2(sz.x - 3.0, sz.y - 14.0), frame_col, 1.4)
+
+	# Индикатор активного слота под платформой
+	var slot_ids: Array[int] = [int(PartData.PartSlot.BODY), int(PartData.PartSlot.ARMS), int(PartData.PartSlot.LEGS)]
+	for idx_s: int in range(slot_ids.size()):
+		var sid: int = slot_ids[idx_s]
+		var led_x: float = cx - 24.0 + float(idx_s) * 18.0
+		var is_hl: bool = (sid == _highlighted_slot)
+		var led_col: Color = _get_slot_outline_color(sid) if is_hl else Color(0.2, 0.32, 0.45, 0.55)
+		_holo_backdrop.draw_rect(Rect2(Vector2(led_x, HOLO_DECK_Y + 20.0), Vector2(12.0, 4.0)), led_col)
+
+func _on_holo_scanner_draw() -> void:
+	if _holo_scanner_overlay == null:
+		return
+	var sz: Vector2 = _holo_scanner_overlay.size
+	if sz.x <= 1.0 or sz.y <= 1.0:
+		sz = Vector2(96.0, 250.0)
+
+	# Вертикальный луч-сканер (sweeping laser bar + лучи проектора)
+	var ping_pong: float = 1.0 - absf(_scan_phase * 2.0 - 1.0)
+	var scan_y: float = lerpf(22.0, HOLO_DECK_Y - 4.0, ping_pong)
+	_holo_scanner_overlay.draw_rect(Rect2(Vector2(6.0, scan_y - 4.0), Vector2(sz.x - 12.0, 8.0)), Color(0.28, 0.94, 1.0, 0.14))
+	_holo_scanner_overlay.draw_line(Vector2(5.0, scan_y), Vector2(sz.x - 5.0, scan_y), Color(0.55, 1.0, 1.0, 0.85), 1.4)
+	_holo_scanner_overlay.draw_rect(Rect2(Vector2(3.0, scan_y - 2.0), Vector2(4.0, 4.0)), Color(0.7, 1.0, 1.0, 0.95))
+	_holo_scanner_overlay.draw_rect(Rect2(Vector2(sz.x - 7.0, scan_y - 2.0), Vector2(4.0, 4.0)), Color(0.7, 1.0, 1.0, 0.95))
+
+	# Вертикальные сканирующие линии от платформы
+	for beam_i: int in range(3):
+		var bx: float = 20.0 + fposmod(_holo_anim_time * 18.0 + float(beam_i) * 22.0, sz.x - 40.0)
+		_holo_scanner_overlay.draw_line(Vector2(bx, HOLO_DECK_Y), Vector2(bx, 28.0), Color(0.32, 0.95, 1.0, 0.16), 1.0)
+
+	# Прицельные уголки вокруг выделенной детали меха
+	var hl_pos: Vector2 = _get_slot_preview_local_pos(_highlighted_slot)
+	var hl_col: Color = _get_slot_outline_color(_highlighted_slot)
+	var half_b: float = 13.0 + sin(_holo_anim_time * 5.0) * 1.2
+	var br_len: float = 4.5
+	var r: Rect2 = Rect2(hl_pos - Vector2(half_b, half_b), Vector2(half_b * 2.0, half_b * 2.0))
+	_holo_scanner_overlay.draw_line(r.position, r.position + Vector2(br_len, 0.0), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(r.position, r.position + Vector2(0.0, br_len), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x - br_len, r.position.y), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.position.y + br_len), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x + br_len, r.end.y), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x, r.end.y - br_len), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(r.end, r.end - Vector2(br_len, 0.0), hl_col, 1.4)
+	_holo_scanner_overlay.draw_line(r.end, r.end - Vector2(0.0, br_len), hl_col, 1.4)
+
+	# Вспышка монтажа / ремонта
+	if _mount_flash_alpha > 0.01:
+		var flash_r: float = lerpf(8.0, 28.0, 1.0 - _mount_flash_alpha)
+		var ring_c: Color = Color(_mount_flash_color.r, _mount_flash_color.g, _mount_flash_color.b, _mount_flash_alpha * 0.9)
+		_holo_scanner_overlay.draw_arc(_mount_flash_pos, flash_r, 0.0, TAU, 24, ring_c, 2.0)
+		_holo_scanner_overlay.draw_circle(_mount_flash_pos, 6.0 * _mount_flash_alpha, Color(1.0, 1.0, 1.0, _mount_flash_alpha * 0.85))
+
+	# Искры сварки с трассерами
+	for sp: Dictionary in _welding_sparks:
+		var p: Vector2 = sp.get("pos", Vector2.ZERO) as Vector2
+		var v: Vector2 = sp.get("vel", Vector2.ZERO) as Vector2
+		var age: float = float(sp.get("age", 0.0))
+		var max_age: float = maxf(0.01, float(sp.get("max_age", 0.45)))
+		var life_t: float = clampf(1.0 - (age / max_age), 0.0, 1.0)
+		var base_c: Color = sp.get("col", Color(1.0, 0.85, 0.35, 1.0)) as Color
+		var tail: Vector2 = p - v * 0.03
+		_holo_scanner_overlay.draw_line(tail, p, Color(base_c.r, base_c.g, base_c.b, life_t), 1.6)
+		_holo_scanner_overlay.draw_circle(p, 1.2, Color(1.0, 1.0, 0.92, life_t))
 
 func _on_exit_pressed() -> void:
 	AudioManager.play_sfx("ui_click")
@@ -661,28 +1001,30 @@ func _change_cat_tab(delta: int) -> void:
 	_selected_cat_idx = (_selected_cat_idx + delta + p_size) % p_size
 	AudioManager.play_sfx("ui_click")
 	_refresh_view()
+	if is_inside_tree() and get_viewport().gui_get_focus_owner() == null:
+		call_deferred("_reclaim_garage_focus")
 
 func _reclaim_garage_focus() -> void:
 	if not is_inside_tree():
 		return
 	if _inventory_box != null:
 		for child: Node in _inventory_box.get_children():
-			if child is VBoxContainer:
+			if is_instance_valid(child) and not child.is_queued_for_deletion() and child is VBoxContainer:
 				for sub: Node in child.get_children():
-					if sub is Button and not (sub as Button).disabled:
+					if is_instance_valid(sub) and not sub.is_queued_for_deletion() and sub is Button and not (sub as Button).disabled:
 						(sub as Button).grab_focus()
 						return
 	if _cat_details_box != null:
 		for child2: Node in _cat_details_box.get_children():
-			if child2 is VBoxContainer:
+			if is_instance_valid(child2) and not child2.is_queued_for_deletion() and child2 is VBoxContainer:
 				for sub2: Node in child2.get_children():
-					if sub2 is Button and not (sub2 as Button).disabled:
+					if is_instance_valid(sub2) and not sub2.is_queued_for_deletion() and sub2 is Button and not (sub2 as Button).disabled:
 						(sub2 as Button).grab_focus()
 						return
-	if _repair_all_btn != null and not _repair_all_btn.disabled:
+	if _repair_all_btn != null and is_instance_valid(_repair_all_btn) and not _repair_all_btn.is_queued_for_deletion() and not _repair_all_btn.disabled:
 		_repair_all_btn.grab_focus()
 		return
-	if _exit_btn != null:
+	if _exit_btn != null and is_instance_valid(_exit_btn) and not _exit_btn.is_queued_for_deletion():
 		_exit_btn.grab_focus()
 
 func _link_button_focus_neighbors(buttons: Array[Button]) -> void:

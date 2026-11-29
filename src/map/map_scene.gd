@@ -11,6 +11,11 @@ var _scroll: ScrollContainer = null
 var _header_label: Label = null
 var _status_label: Label = null
 var _node_positions: Dictionary = {}
+var _node_icon_cache: Dictionary = {}
+var _node_buttons: Dictionary = {}
+var _selectable_ids_cache: Array[int] = []
+var _marker_overlay: Control = null
+var _anim_time: float = 0.0
 var _scroll_tween: Tween = null
 var _selectable_buttons: Array[Button] = []
 var _top_bar_buttons: Array[Button] = []
@@ -19,6 +24,14 @@ const FLOOR_SPACING_X: float = 92.0
 const MAP_LEFT_PAD: float = 48.0
 const MAP_TOP_PAD: float = 34.0
 const MAP_HEIGHT_SPAN: float = 152.0
+
+const NODE_ICON_PATHS: Dictionary = {
+	"COMBAT": "res://assets/sprites/ui/node_combat.png",
+	"ELITE": "res://assets/sprites/ui/node_elite.png",
+	"WORKSHOP": "res://assets/sprites/ui/node_workshop.png",
+	"EVENT": "res://assets/sprites/ui/node_event.png",
+	"BOSS": "res://assets/sprites/ui/node_boss.png"
+}
 
 const SECTOR_NAMES: Dictionary = {
 	1: "СЕКТОР 1: Тракт у Старой Мельницы (Отряд: Кот и Пёс)",
@@ -56,6 +69,12 @@ func _process(delta: float) -> void:
 		var speed: float = 720.0
 		_scroll_horizontal_by(right_stick_x * speed * delta)
 	_sync_bg_parallax()
+
+	_anim_time += delta
+	if _graph_canvas != null:
+		_graph_canvas.queue_redraw()
+	if _marker_overlay != null:
+		_marker_overlay.queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Прокрутка правым аналоговым стиком (событийная обработка)
@@ -252,15 +271,39 @@ func _build_ui() -> void:
 	leg_vbox.add_theme_constant_override("separation", 2)
 	legend_panel.add_child(leg_vbox)
 
-	var leg_lbl: Label = Label.new()
-	leg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	leg_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	leg_lbl.add_theme_font_size_override("font_size", 8)
-	leg_lbl.text = (
-		"ЛЕГЕНДА: [БОЙ: Мародёры]  |  [ЭЛИТА: Модульный дроид]  |  "
-		+ "[ГАРАЖ: Ремонт]  |  [СИГНАЛ: Диалог]  |  [БОСС: " + str(max_fl) + " этаж]"
-	)
-	leg_vbox.add_child(leg_lbl)
+	var leg_hbox: HBoxContainer = HBoxContainer.new()
+	leg_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	leg_hbox.add_theme_constant_override("separation", 8)
+	leg_vbox.add_child(leg_hbox)
+
+	var legend_items: Array[Array] = [
+		["COMBAT", "БОЙ: Мародёры", Color(1.0, 0.55, 0.55)],
+		["ELITE", "ЭЛИТА: Дроид", Color(1.0, 0.78, 0.35)],
+		["WORKSHOP", "ГАРАЖ: Ремонт", Color(0.45, 0.88, 1.0)],
+		["EVENT", "СИГНАЛ: Диалог", Color(0.82, 0.58, 1.0)],
+		["BOSS", "БОСС: " + str(max_fl) + " эт.", Color(1.0, 0.4, 0.6)]
+	]
+	for item_def: Array in legend_items:
+		var item_type: String = String(item_def[0])
+		var item_text: String = String(item_def[1])
+		var item_col: Color = item_def[2] as Color
+		var item_box: HBoxContainer = HBoxContainer.new()
+		item_box.add_theme_constant_override("separation", 3)
+		leg_hbox.add_child(item_box)
+
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.custom_minimum_size = Vector2(14, 14)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.texture = get_node_icon_texture(item_type)
+		item_box.add_child(icon_rect)
+
+		var item_lbl: Label = Label.new()
+		item_lbl.text = item_text
+		item_lbl.add_theme_font_size_override("font_size", 8)
+		item_lbl.add_theme_color_override("font_color", item_col)
+		item_box.add_child(item_lbl)
 
 	var hint_lbl: Label = Label.new()
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -298,12 +341,16 @@ func _link_top_bar_neighbors() -> void:
 		visible_btns[i].focus_neighbor_right = visible_btns[right_idx].get_path()
 
 func _populate_map_nodes() -> void:
+	_marker_overlay = null
 	for child: Node in _graph_canvas.get_children():
+		_graph_canvas.remove_child(child)
 		child.queue_free()
 	_node_positions.clear()
+	_node_buttons.clear()
 	_selectable_buttons.clear()
 
 	var selectable_ids: Array[int] = _get_selectable_node_ids()
+	_selectable_ids_cache = selectable_ids
 
 	for node_dict: Dictionary in SaveManager.map_graph:
 		var nid: int = int(node_dict["id"])
@@ -318,52 +365,100 @@ func _populate_map_nodes() -> void:
 		_node_positions[nid] = pos
 
 		var btn: Button = Button.new()
-		btn.position = pos - Vector2(34, 16)
-		btn.size = Vector2(68, 32)
+		var btn_size: Vector2 = Vector2(78, 38) if ntype == "BOSS" else Vector2(72, 34)
+		btn.position = pos - btn_size * 0.5
+		btn.size = btn_size
 		btn.add_theme_font_size_override("font_size", 8)
+		btn.icon = get_node_icon_texture(ntype)
+		btn.expand_icon = false
+		btn.add_theme_constant_override("icon_max_width", 20 if ntype == "BOSS" else 18)
+		btn.add_theme_constant_override("h_separation", 4)
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
+		var is_current: bool = (nid == SaveManager.current_node_id)
 		var is_done: bool = SaveManager.completed_node_ids.has(nid)
 		var is_avail: bool = selectable_ids.has(nid)
 
-		btn.text = str(fl) + ": " + _short_type_label(ntype)
+		btn.text = str(fl) + " ЭТ.\n" + _short_type_label(ntype)
 		btn.disabled = not is_avail
 
 		var btn_style: StyleBoxFlat = StyleBoxFlat.new()
-		if is_done:
-			btn_style.bg_color = Color(0.15, 0.32, 0.22, 0.9)
-			btn_style.border_color = Color(0.3, 0.85, 0.45, 1.0)
+		btn_style.set_content_margin_all(3)
+		btn_style.content_margin_left = 4
+		btn_style.content_margin_right = 4
+		if is_current:
+			btn_style.bg_color = Color(0.14, 0.38, 0.42, 0.96)
+			btn_style.border_color = Color(0.35, 0.98, 0.92, 1.0)
+		elif is_done:
+			btn_style.bg_color = Color(0.13, 0.28, 0.2, 0.9)
+			btn_style.border_color = Color(0.32, 0.78, 0.48, 0.95)
 		elif is_avail:
 			btn_style.bg_color = _type_color(ntype)
-			btn_style.border_color = Color(1.0, 0.95, 0.4, 1.0)
+			btn_style.border_color = Color(1.0, 0.92, 0.35, 1.0)
 		else:
-			btn_style.bg_color = Color(0.12, 0.14, 0.18, 0.75)
-			btn_style.border_color = Color(0.3, 0.34, 0.4, 0.6)
-		btn_style.set_border_width_all(2 if is_avail else 1)
+			var dim_col: Color = _type_color(ntype)
+			btn_style.bg_color = Color(0.1, 0.12, 0.17, 0.84)
+			btn_style.border_color = Color(dim_col.r, dim_col.g, dim_col.b, 0.55)
+			btn.modulate = Color(0.76, 0.8, 0.88, 0.9)
+		btn_style.set_border_width_all(2 if (is_avail or is_current) else 1)
 		btn_style.set_corner_radius_all(4)
 		btn.add_theme_stylebox_override("normal", btn_style)
-		btn.add_theme_stylebox_override("hover", btn_style)
 		btn.add_theme_stylebox_override("disabled", btn_style)
 
 		if is_avail:
+			var hover_sb: StyleBoxFlat = btn_style.duplicate() as StyleBoxFlat
+			hover_sb.bg_color = btn_style.bg_color.lightened(0.16)
+			hover_sb.border_color = Color(0.45, 0.95, 1.0, 1.0)
+			btn.add_theme_stylebox_override("hover", hover_sb)
+
+			var pressed_sb: StyleBoxFlat = btn_style.duplicate() as StyleBoxFlat
+			pressed_sb.bg_color = btn_style.bg_color.lightened(0.28)
+			pressed_sb.border_color = Color(1.0, 1.0, 1.0, 1.0)
+			btn.add_theme_stylebox_override("pressed", pressed_sb)
+
 			var focus_sb: StyleBoxFlat = StyleBoxFlat.new()
-			focus_sb.bg_color = btn_style.bg_color
+			focus_sb.bg_color = btn_style.bg_color.lightened(0.12)
 			focus_sb.border_color = Color(1.0, 0.95, 0.35, 1.0)
 			focus_sb.set_border_width_all(3)
 			focus_sb.set_corner_radius_all(4)
 			focus_sb.set_expand_margin_all(2)
+			focus_sb.set_content_margin_all(3)
+			focus_sb.content_margin_left = 4
+			focus_sb.content_margin_right = 4
 			btn.add_theme_stylebox_override("focus", focus_sb)
 
 			btn.focus_entered.connect(func() -> void:
 				_center_on_x(pos.x, true)
+				if _graph_canvas != null:
+					_graph_canvas.queue_redraw()
+				if _marker_overlay != null:
+					_marker_overlay.queue_redraw()
 			)
 			_selectable_buttons.append(btn)
+		else:
+			btn.add_theme_stylebox_override("hover", btn_style)
 
 		btn.pressed.connect(func() -> void:
 			_on_node_clicked(node_dict)
 		)
+		_node_buttons[nid] = btn
 		_graph_canvas.add_child(btn)
 
+	_marker_overlay = Control.new()
+	_marker_overlay.name = "MapMarkerOverlay"
+	_marker_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker_overlay.z_index = 5
+	_marker_overlay.position = Vector2.ZERO
+	_marker_overlay.size = _graph_canvas.custom_minimum_size
+	_marker_overlay.draw.connect(_on_marker_overlay_draw)
+	_graph_canvas.add_child(_marker_overlay)
+
 	_graph_canvas.queue_redraw()
+	_marker_overlay.queue_redraw()
 
 	# Связываем соседей фокуса между доступными нодами (D-Pad Вверх / Вниз)
 	if _selectable_buttons.size() > 1:
@@ -407,24 +502,150 @@ func _get_selectable_node_ids() -> Array[int]:
 			break
 	return result
 
+func get_node_icon_texture(ntype: String) -> Texture2D:
+	if _node_icon_cache.has(ntype):
+		return _node_icon_cache[ntype] as Texture2D
+	var path: String = String(NODE_ICON_PATHS.get(ntype, ""))
+	if path != "" and ResourceLoader.exists(path):
+		var tex: Texture2D = load(path) as Texture2D
+		if tex != null:
+			_node_icon_cache[ntype] = tex
+			return tex
+	return null
+
+func get_current_party_marker_pos() -> Vector2:
+	if SaveManager.current_node_id >= 0 and _node_positions.has(SaveManager.current_node_id):
+		return _node_positions[SaveManager.current_node_id] as Vector2
+	if not _selectable_ids_cache.is_empty() and _node_positions.has(_selectable_ids_cache[0]):
+		var first_pos: Vector2 = _node_positions[_selectable_ids_cache[0]] as Vector2
+		return Vector2(MAP_LEFT_PAD - 26.0, first_pos.y)
+	return Vector2(MAP_LEFT_PAD - 26.0, MAP_TOP_PAD + MAP_HEIGHT_SPAN * 0.5)
+
 func _on_graph_draw() -> void:
+	var focused_nid: int = -1
+	var focus_owner: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focus_owner is Button:
+		for k_nid: Variant in _node_buttons.keys():
+			if _node_buttons[k_nid] == focus_owner:
+				focused_nid = int(k_nid)
+				break
+
+	if SaveManager.current_node_id < 0:
+		var start_pos: Vector2 = get_current_party_marker_pos()
+		for sel_id: int in _selectable_ids_cache:
+			if _node_positions.has(sel_id):
+				var sp2: Vector2 = _node_positions[sel_id] as Vector2
+				_graph_canvas.draw_line(start_pos, sp2, Color(0.35, 0.95, 1.0, 0.25), 4.5)
+				_draw_animated_dashed_line(_graph_canvas, start_pos, sp2, Color(0.45, 0.98, 1.0, 0.95), 2.0, 6.0, 4.5, _anim_time * 34.0)
+
 	for node_dict: Dictionary in SaveManager.map_graph:
 		var src_id: int = int(node_dict["id"])
 		if not _node_positions.has(src_id):
 			continue
 		var p1: Vector2 = _node_positions[src_id] as Vector2
 		var next_arr: Array = node_dict["next_ids"] as Array
-		var is_active_branch: bool = (src_id == SaveManager.current_node_id)
+		var is_done_src: bool = SaveManager.completed_node_ids.has(src_id)
+		var is_focused_preview: bool = (src_id == focused_nid)
 		for tid_v: Variant in next_arr:
 			var tid: int = int(tid_v)
-			if _node_positions.has(tid):
-				var p2: Vector2 = _node_positions[tid] as Vector2
-				var col: Color = (
-					Color(0.95, 0.85, 0.3, 0.95)
-					if is_active_branch
-					else Color(0.32, 0.45, 0.62, 0.65)
-				)
-				_graph_canvas.draw_line(p1, p2, col, 2.0 if is_active_branch else 1.2)
+			if not _node_positions.has(tid):
+				continue
+			var p2: Vector2 = _node_positions[tid] as Vector2
+			var is_active_branch: bool = (src_id == SaveManager.current_node_id and _selectable_ids_cache.has(tid))
+			var is_completed_edge: bool = (is_done_src and SaveManager.completed_node_ids.has(tid))
+			if is_active_branch:
+				_graph_canvas.draw_line(p1, p2, Color(1.0, 0.85, 0.28, 0.26), 5.0)
+				_draw_animated_dashed_line(_graph_canvas, p1, p2, Color(1.0, 0.92, 0.35, 0.98), 2.2, 7.0, 5.0, _anim_time * 36.0)
+				var orb_t: float = fposmod(_anim_time * 0.95, 1.0)
+				_graph_canvas.draw_circle(p1.lerp(p2, orb_t), 3.2, Color(0.55, 1.0, 1.0, 0.95))
+			elif is_focused_preview:
+				_draw_animated_dashed_line(_graph_canvas, p1, p2, Color(0.35, 0.92, 1.0, 0.72), 1.6, 5.0, 5.0, _anim_time * 28.0)
+			elif is_completed_edge:
+				_graph_canvas.draw_line(p1, p2, Color(0.32, 0.88, 0.56, 0.85), 2.2)
+			else:
+				_graph_canvas.draw_line(p1, p2, Color(0.32, 0.45, 0.62, 0.45), 1.2)
+
+func _draw_animated_dashed_line(
+	canvas: Control,
+	from_pos: Vector2,
+	to_pos: Vector2,
+	col: Color,
+	width: float,
+	dash_len: float,
+	gap_len: float,
+	phase_px: float
+) -> void:
+	var delta_v: Vector2 = to_pos - from_pos
+	var total_len: float = delta_v.length()
+	if total_len < 1.0:
+		return
+	var dir: Vector2 = delta_v / total_len
+	var period: float = dash_len + gap_len
+	var offset: float = fposmod(phase_px, period)
+	var dist: float = offset - period
+	while dist < total_len:
+		var seg_start: float = maxf(0.0, dist)
+		var seg_end: float = minf(total_len, dist + dash_len)
+		if seg_end > seg_start + 0.5:
+			canvas.draw_line(from_pos + dir * seg_start, from_pos + dir * seg_end, col, width)
+		dist += period
+
+func _on_marker_overlay_draw() -> void:
+	if _marker_overlay == null:
+		return
+	if SaveManager.current_node_id >= 0 and _node_positions.has(SaveManager.current_node_id):
+		var cur_pos: Vector2 = _node_positions[SaveManager.current_node_id] as Vector2
+		for ring_idx: int in range(2):
+			var phase: float = fposmod(_anim_time * 0.75 + float(ring_idx) * 0.5, 1.0)
+			var radius: float = lerpf(18.0, 36.0, phase)
+			var alpha: float = (1.0 - phase) * 0.72
+			var ring_col: Color = Color(0.35, 0.98, 1.0, alpha) if ring_idx == 0 else Color(1.0, 0.9, 0.35, alpha * 0.8)
+			_marker_overlay.draw_arc(cur_pos, radius, 0.0, TAU, 28, ring_col, 1.8)
+
+		var bob: float = sin(_anim_time * 5.0) * 2.0
+		var beacon_pos: Vector2 = cur_pos + Vector2(0.0, -24.0 + bob)
+		var diamond: PackedVector2Array = PackedVector2Array([
+			beacon_pos + Vector2(0.0, -5.0),
+			beacon_pos + Vector2(5.0, 0.0),
+			beacon_pos + Vector2(0.0, 5.0),
+			beacon_pos + Vector2(-5.0, 0.0)
+		])
+		_marker_overlay.draw_colored_polygon(diamond, Color(0.35, 0.98, 1.0, 0.95))
+		var chev_y: float = beacon_pos.y + 6.5
+		_marker_overlay.draw_line(Vector2(beacon_pos.x - 4.0, chev_y - 2.0), Vector2(beacon_pos.x, chev_y + 1.5), Color(1.0, 0.92, 0.35, 0.95), 1.6)
+		_marker_overlay.draw_line(Vector2(beacon_pos.x + 4.0, chev_y - 2.0), Vector2(beacon_pos.x, chev_y + 1.5), Color(1.0, 0.92, 0.35, 0.95), 1.6)
+	else:
+		var entry_pos: Vector2 = get_current_party_marker_pos()
+		var entry_phase: float = fposmod(_anim_time * 0.85, 1.0)
+		var entry_r: float = lerpf(7.0, 18.0, entry_phase)
+		_marker_overlay.draw_arc(entry_pos, entry_r, 0.0, TAU, 20, Color(0.35, 0.98, 1.0, (1.0 - entry_phase) * 0.85), 1.6)
+		var entry_diamond: PackedVector2Array = PackedVector2Array([
+			entry_pos + Vector2(0.0, -5.5),
+			entry_pos + Vector2(5.5, 0.0),
+			entry_pos + Vector2(0.0, 5.5),
+			entry_pos + Vector2(-5.5, 0.0)
+		])
+		_marker_overlay.draw_colored_polygon(entry_diamond, Color(0.4, 0.98, 1.0, 0.96))
+
+	var focus_owner: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focus_owner is Button and _selectable_buttons.has(focus_owner as Button):
+		var fbtn: Button = focus_owner as Button
+		var pad: float = 3.0 + sin(_anim_time * 6.0) * 1.0
+		var r: Rect2 = Rect2(fbtn.position, fbtn.size).grow(pad)
+		var b_len: float = 6.0
+		var b_col: Color = Color(1.0, 0.95, 0.35, 0.95)
+		var p_tl: Vector2 = r.position
+		var p_tr: Vector2 = Vector2(r.end.x, r.position.y)
+		var p_bl: Vector2 = Vector2(r.position.x, r.end.y)
+		var p_br: Vector2 = r.end
+		_marker_overlay.draw_line(p_tl, p_tl + Vector2(b_len, 0.0), b_col, 1.8)
+		_marker_overlay.draw_line(p_tl, p_tl + Vector2(0.0, b_len), b_col, 1.8)
+		_marker_overlay.draw_line(p_tr, p_tr + Vector2(-b_len, 0.0), b_col, 1.8)
+		_marker_overlay.draw_line(p_tr, p_tr + Vector2(0.0, b_len), b_col, 1.8)
+		_marker_overlay.draw_line(p_bl, p_bl + Vector2(b_len, 0.0), b_col, 1.8)
+		_marker_overlay.draw_line(p_bl, p_bl + Vector2(0.0, -b_len), b_col, 1.8)
+		_marker_overlay.draw_line(p_br, p_br + Vector2(-b_len, 0.0), b_col, 1.8)
+		_marker_overlay.draw_line(p_br, p_br + Vector2(0.0, -b_len), b_col, 1.8)
 
 func _on_node_clicked(node_dict: Dictionary) -> void:
 	AudioManager.play_sfx("ui_click")
@@ -600,10 +821,10 @@ func _sync_bg_parallax() -> void:
 
 func _reclaim_map_focus() -> void:
 	for btn: Button in _selectable_buttons:
-		if is_instance_valid(btn) and btn.is_inside_tree() and not btn.disabled:
+		if is_instance_valid(btn) and not btn.is_queued_for_deletion() and btn.is_inside_tree() and not btn.disabled:
 			btn.grab_focus()
 			return
-	if is_instance_valid(_fast_boss_btn) and _fast_boss_btn.is_inside_tree():
+	if is_instance_valid(_fast_boss_btn) and not _fast_boss_btn.is_queued_for_deletion() and _fast_boss_btn.is_inside_tree():
 		_fast_boss_btn.grab_focus()
 
 func _style_top_bar_button(btn: Button) -> void:
